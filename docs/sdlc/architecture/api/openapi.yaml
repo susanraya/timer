@@ -2,6 +2,26 @@
 openapi: 3.1.0
 info:
   title: timer
-  version: architecture-v0
+  version: architecture-v1
   description: Designed API from the approved architecture (not extracted from code).
-paths: {}
+paths:
+  /:
+    get:
+      summary: Serves the built React SPA (index and static assets) so a visitor can
+        use the workspace immediately with no login.
+      description: Serves the built React SPA (index and static assets) so a visitor
+        can use the workspace immediately with no login.
+      operationId: get
+      parameters: []
+      responses:
+        '200':
+          description: 200 HTML (SPA shell) and static assets
+  /api/health:
+    get:
+      summary: Liveness/readiness check for the app server and deployment tooling.
+      description: Liveness/readiness check for the app server and deployment tooling.
+      operationId: get_api_health
+      parameters: []
+      responses:
+        '200':
+          description: '200 {"status": "ok"}'

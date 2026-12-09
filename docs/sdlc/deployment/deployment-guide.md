@@ -7,7 +7,11 @@ Pushes to `main` run `.github/workflows/deploy.yml`, which builds the API image 
 <!-- sdlc:auto:end how-it-deploys -->
 
 <!-- sdlc:auto:start environments -->
-_No environments recorded._
+| Name | Service | Runtime | Scaling | Environment |
+|---|---|---|---|---|
+| SPA Static Hosting | S3 + CloudFront (SPA origin) | Static React 19 build | CDN edge caching, effectively unlimited for low traffic | dev |
+| App Server | EC2 (small instance, API origin) | FastAPI 0.115 on Python 3.12 (uvicorn) | Single tiny instance; vertical only for this low-traffic app | dev |
+| PostgreSQL | Amazon RDS for PostgreSQL 16 | PostgreSQL 16 | Single small instance, provisioned but idle | dev |
 <!-- sdlc:auto:end environments -->
 
 <!-- sdlc:auto:start live -->
@@ -15,5 +19,12 @@ _Not deployed yet._
 <!-- sdlc:auto:end live -->
 
 <!-- sdlc:auto:start topology -->
-_No deployment topology recorded._
+```mermaid
+graph LR
+  n_SPA_Static_Hosting["SPA Static Hosting<br/>S3 + CloudFront (SPA origin)"]
+  n_App_Server["App Server<br/>EC2 (small instance, API origin)"]
+  n_PostgreSQL["PostgreSQL<br/>Amazon RDS for PostgreSQL 16"]
+  n_SPA_Static_Hosting -->|"HTTPS"| n_App_Server
+  n_App_Server -->|"TCP/SSL"| n_PostgreSQL
+```
 <!-- sdlc:auto:end topology -->
