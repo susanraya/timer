@@ -9,18 +9,18 @@ Built from recorded links, not written by a model: requirement key → plan item
 <!-- sdlc:auto:start matrix -->
 | Requirement | Epic | Title | Plan items | Sprint | Design | Code | Commits | Ticket | Test step | Tests | Result | AC tests | Deployed |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| US-001 | EPIC-001 | Open and use the app without signing in | — | — | — | — | — | not started | not run | 0 | No tests | 0/2 tested · 0/2 passing | — |
-| US-002 | EPIC-001 | Use the app on desktop and mobile browsers | — | — | — | — | — | not started | not run | 0 | No tests | 0/2 tested · 0/2 passing | — |
-| US-003 | EPIC-002 | Set a countdown duration in hours, minutes and seconds | — | — | — | — | — | not started | not run | 0 | No tests | 0/3 tested · 0/3 passing | — |
-| US-004 | EPIC-002 | Start, pause and reset a countdown | — | — | — | — | — | not started | not run | 0 | No tests | 0/4 tested · 0/4 passing | — |
-| US-005 | EPIC-003 | Run several countdowns at once | — | — | — | — | — | not started | not run | 0 | No tests | 0/3 tested · 0/3 passing | — |
-| US-006 | EPIC-003 | Label each countdown | — | — | — | — | — | not started | not run | 0 | No tests | 0/2 tested · 0/2 passing | — |
-| US-007 | EPIC-004 | Be alerted when a countdown reaches zero | — | — | — | — | — | not started | not run | 0 | No tests | 0/2 tested · 0/2 passing | — |
-| US-008 | EPIC-004 | Receive a browser notification on completion | — | — | — | — | — | not started | not run | 0 | No tests | 0/3 tested · 0/3 passing | — |
-| US-009 | EPIC-004 | Stop or silence the completion alert | — | — | — | — | — | not started | not run | 0 | No tests | 0/1 tested · 0/1 passing | — |
-| US-010 | EPIC-005 | Start, pause and reset the stopwatch | — | — | — | — | — | not started | not run | 0 | No tests | 0/4 tested · 0/4 passing | — |
-| US-011 | EPIC-005 | Record lap times | — | — | — | — | — | not started | not run | 0 | No tests | 0/3 tested · 0/3 passing | — |
-| US-012 | EPIC-005 | Run the stopwatch alongside countdowns | — | — | — | — | — | not started | not run | 0 | No tests | 0/1 tested · 0/1 passing | — |
-| US-013 | EPIC-006 | Save and reuse timer presets | — | — | — | — | — | not started | not run | 0 | No tests | 0/3 tested · 0/3 passing | — |
-| US-014 | EPIC-006 | Remember last-used settings in this browser | — | — | — | — | — | not started | not run | 0 | No tests | 0/3 tested · 0/3 passing | — |
+| US-001 | EPIC-001 | Open and use the app without signing in | US-001 | 1 | GET /, api_backend, web_frontend | — | — | not started | not run | 0 | No tests | 0/2 tested · 0/2 passing | — |
+| US-002 | EPIC-001 | Use the app on desktop and mobile browsers | US-002 | 1 | web_frontend | — | — | not started | not run | 0 | No tests | 0/2 tested · 0/2 passing | — |
+| US-003 | EPIC-002 | Set a countdown duration in hours, minutes and seconds | US-003 | 1 | web_frontend | — | — | not started | not run | 0 | No tests | 0/3 tested · 0/3 passing | — |
+| US-004 | EPIC-002 | Start, pause and reset a countdown | US-004 | 1 | web_frontend | — | — | not started | not run | 0 | No tests | 0/4 tested · 0/4 passing | — |
+| US-005 | EPIC-003 | Run several countdowns at once | US-005, US-005-T1, US-005-T2, US-005-T3, US-005-T4 | 2 | web_frontend | — | — | not started | not run | 0 | No tests | 0/3 tested · 0/3 passing | — |
+| US-006 | EPIC-003 | Label each countdown | US-006 | 2 | web_frontend | — | — | not started | not run | 0 | No tests | 0/2 tested · 0/2 passing | — |
+| US-007 | EPIC-004 | Be alerted when a countdown reaches zero | US-007 | 2 | web_frontend | — | — | not started | not run | 0 | No tests | 0/2 tested · 0/2 passing | — |
+| US-008 | EPIC-004 | Receive a browser notification on completion | US-008 | 3 | web_frontend | — | — | not started | not run | 0 | No tests | 0/3 tested · 0/3 passing | — |
+| US-009 | EPIC-004 | Stop or silence the completion alert | US-009 | 2 | web_frontend | — | — | not started | not run | 0 | No tests | 0/1 tested · 0/1 passing | — |
+| US-010 | EPIC-005 | Start, pause and reset the stopwatch | US-010 | 1 | web_frontend | — | — | not started | not run | 0 | No tests | 0/4 tested · 0/4 passing | — |
+| US-011 | EPIC-005 | Record lap times | US-011 | 2 | web_frontend | — | — | not started | not run | 0 | No tests | 0/3 tested · 0/3 passing | — |
+| US-012 | EPIC-005 | Run the stopwatch alongside countdowns | US-012 | 2 | web_frontend | — | — | not started | not run | 0 | No tests | 0/1 tested · 0/1 passing | — |
+| US-013 | EPIC-006 | Save and reuse timer presets | US-013 | 3 | web_frontend | — | — | not started | not run | 0 | No tests | 0/3 tested · 0/3 passing | — |
+| US-014 | EPIC-006 | Remember last-used settings in this browser | US-014 | 3 | web_frontend | — | — | not started | not run | 0 | No tests | 0/3 tested · 0/3 passing | — |
 <!-- sdlc:auto:end matrix -->
