@@ -267,6 +267,85 @@ describe("TimerWorkspace countdown controls", () => {
     expect(within(card).getByRole("button", { name: "Start" })).toBeInTheDocument();
   });
 
+  it("[AC-012] both a newly added countdown and one already running count down independently at the same time", () => {
+    const { container } = render(<Screen />);
+    const already = countdownCard(container, "Dough proof");
+
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: /add countdown/i }));
+
+    const newCard = screen.getByText("Countdown 5").closest("li") as HTMLElement;
+    fireEvent.click(within(newCard).getByRole("button", { name: "Start" }));
+
+    const alreadyBefore = within(already).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+    const newBefore = within(newCard).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(within(already).getByText(/^\d\d:\d\d:\d\d$/).textContent).not.toBe(alreadyBefore);
+    expect(within(newCard).getByText(/^\d\d:\d\d:\d\d$/).textContent).not.toBe(newBefore);
+    expect(within(already).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+    expect(within(newCard).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+  });
+
+  it("[AC-013] pausing one of several running countdowns only affects that one; the others keep running", () => {
+    const { container } = render(<Screen />);
+    const running1 = countdownCard(container, "Dough proof");
+    const running2 = countdownCard(container, "Pomodoro focus");
+    fireEvent.click(within(running2).getByRole("button", { name: "Resume" }));
+
+    const before2 = within(running2).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+    fireEvent.click(within(running1).getByRole("button", { name: "Pause" }));
+    const held1 = within(running1).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+
+    act(() => vi.advanceTimersByTime(2000));
+
+    expect(within(running1).getByText(/^\d\d:\d\d:\d\d$/).textContent).toBe(held1);
+    expect(within(running1).getByRole("button", { name: "Resume" })).toBeInTheDocument();
+    expect(within(running2).getByText(/^\d\d:\d\d:\d\d$/).textContent).not.toBe(before2);
+    expect(within(running2).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+  });
+
+  it("[AC-013] resetting one of several running countdowns only affects that one; the others keep running", () => {
+    const { container } = render(<Screen />);
+    const running1 = countdownCard(container, "Dough proof");
+    const running2 = countdownCard(container, "Pomodoro focus");
+    fireEvent.click(within(running2).getByRole("button", { name: "Resume" }));
+
+    const setFor1 = within(running1).getByText(/^set for/).textContent;
+    act(() => vi.advanceTimersByTime(1000));
+
+    fireEvent.click(within(running1).getByRole("button", { name: "Reset" }));
+    const before2 = within(running2).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+
+    act(() => vi.advanceTimersByTime(2000));
+
+    expect(within(running1).getByRole("button", { name: "Start" })).toBeInTheDocument();
+    expect(within(running1).getByText(/^set for/).textContent).toBe(setFor1);
+    expect(within(running2).getByText(/^\d\d:\d\d:\d\d$/).textContent).not.toBe(before2);
+    expect(within(running2).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+  });
+
+  it("[AC-014] removing a countdown takes it out of the workspace and leaves the remaining countdowns unaffected", () => {
+    const { container } = render(<Screen />);
+    const toRemove = countdownCard(container, "Pomodoro focus");
+    const toKeep = countdownCard(container, "Dough proof");
+    const keepBefore = within(toKeep).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+
+    fireEvent.click(within(toRemove).getByRole("button", { name: /remove pomodoro focus/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, remove" }));
+
+    expect(screen.queryByText("Pomodoro focus")).not.toBeInTheDocument();
+    expect(screen.getByText("Dough proof")).toBeInTheDocument();
+    expect(within(toKeep).getByText(/^\d\d:\d\d:\d\d$/).textContent).toBe(keepBefore);
+    expect(within(toKeep).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+
+    act(() => vi.advanceTimersByTime(1000));
+    expect(within(toKeep).getByText(/^\d\d:\d\d:\d\d$/).textContent).not.toBe(keepBefore);
+  });
+
   it("[NFR-003] keeps two running countdowns independent: pausing one leaves the other decreasing", () => {
     const { container } = render(<Screen />);
     const paused = countdownCard(container, "Pomodoro focus");
