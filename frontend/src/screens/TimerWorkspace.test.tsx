@@ -337,8 +337,11 @@ describe("TimerWorkspace countdown controls", () => {
     fireEvent.click(within(toRemove).getByRole("button", { name: /remove pomodoro focus/i }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, remove" }));
 
-    expect(screen.queryByText("Pomodoro focus")).not.toBeInTheDocument();
-    expect(screen.getByText("Dough proof")).toBeInTheDocument();
+    const list = container.querySelector(
+      "ul.mt-\\[12px\\].grid.gap-\\[12px\\].sm\\:grid-cols-2",
+    ) as HTMLElement;
+    expect(within(list).queryByText("Pomodoro focus")).not.toBeInTheDocument();
+    expect(within(list).getByText("Dough proof")).toBeInTheDocument();
     expect(within(toKeep).getByText(/^\d\d:\d\d:\d\d$/).textContent).toBe(keepBefore);
     expect(within(toKeep).getByRole("button", { name: "Pause" })).toBeInTheDocument();
 
@@ -361,6 +364,69 @@ describe("TimerWorkspace countdown controls", () => {
 
     expect(within(paused).getByText(/^\d\d:\d\d:\d\d$/).textContent).toBe(pausedHeld);
     expect(within(running).getByText(/^\d\d:\d\d:\d\d$/).textContent).not.toBe(runningBefore);
+  });
+});
+
+describe("TimerWorkspace countdown labels", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("[AC-015] shows the label entered for a countdown alongside that countdown", () => {
+    const { container } = render(<Screen />);
+
+    fireEvent.change(screen.getByLabelText("Label (optional)"), {
+      target: { value: "Yoga break" },
+    });
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: /add countdown/i }));
+
+    const list = container.querySelector(
+      "ul.mt-\\[12px\\].grid.gap-\\[12px\\].sm\\:grid-cols-2",
+    ) as HTMLElement;
+    const card = within(list).getByText("Yoga break").closest("li") as HTMLElement;
+    expect(card).toBeInTheDocument();
+    expect(within(card).getByText(/^set for/).textContent).toBe("set for 00:05:00");
+  });
+
+  it("[AC-016] gives an unlabelled countdown a distinct, non-empty name so it is told apart from the others", () => {
+    const { container } = render(<Screen />);
+
+    const list = container.querySelector(
+      "ul.mt-\\[12px\\].grid.gap-\\[12px\\].sm\\:grid-cols-2",
+    ) as HTMLElement;
+    const unlabeled = within(list).getByText("Countdown 4").closest("li") as HTMLElement;
+    expect(unlabeled).toBeInTheDocument();
+
+    // It must be a different name from any labelled countdown already shown.
+    expect(within(list).queryAllByText("Dough proof").length).toBeGreaterThan(0);
+    expect(within(unlabeled).queryByText("Dough proof")).not.toBeInTheDocument();
+  });
+
+  it("[AC-016] still lets an unlabelled countdown be started, paused and reset like any other", () => {
+    const { container } = render(<Screen />);
+
+    const list = container.querySelector(
+      "ul.mt-\\[12px\\].grid.gap-\\[12px\\].sm\\:grid-cols-2",
+    ) as HTMLElement;
+    const card = within(list).getByText("Countdown 4").closest("li") as HTMLElement;
+
+    fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+    expect(within(card).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+
+    const before = within(card).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+    act(() => vi.advanceTimersByTime(1000));
+    expect(within(card).getByText(/^\d\d:\d\d:\d\d$/).textContent).not.toBe(before);
+
+    fireEvent.click(within(card).getByRole("button", { name: "Pause" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Reset" }));
+    expect(within(card).getByRole("button", { name: "Start" })).toBeInTheDocument();
   });
 });
 
