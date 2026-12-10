@@ -273,20 +273,22 @@ export default function Screen() {
         @media (prefers-reduced-motion: reduce) { .tw-in, .tw-pulse { animation: none } * { transition-duration: 1ms !important } }
       `}</style>
 
-      <div className="mx-auto w-full max-w-[1200px] px-[16px] py-[24px]">
+      <div className="mx-auto w-full max-w-[1200px] px-[16px] py-[24px] sm:px-[24px] xl:max-w-[1440px]">
         <header className="flex flex-wrap items-end justify-between gap-[16px]">
           <div>
-            <h1 className="text-[32px] font-semibold leading-tight">Timer workspace</h1>
+            <h1 className="text-[28px] font-semibold leading-tight sm:text-[32px]">
+              Timer workspace
+            </h1>
             <p className="mt-[6px] max-w-[62ch] text-[15px]" style={{ color: muted }}>
               Run as many labelled countdowns as you need, with the stopwatch going alongside. No
               account, no sign-in.
             </p>
           </div>
           <div
-            className="flex items-center gap-[10px] px-[12px] py-[10px]"
+            className="flex w-full items-center gap-[10px] px-[12px] py-[10px] sm:w-auto"
             style={{ border: `1px solid ${line}`, borderRadius: 3 }}
           >
-            <div>
+            <div className="min-w-0 flex-1 sm:flex-initial">
               <Label htmlFor="notif" className="text-[13px] font-medium">
                 Browser notifications
               </Label>
@@ -298,14 +300,16 @@ export default function Screen() {
                     : "Ask this browser for permission."}
               </p>
             </div>
-            <Switch
-              checked={perm === "granted"}
-              onChange={(v) =>
-                setPerm(
-                  (typeof v === "boolean" ? v : !(perm === "granted")) ? "granted" : "default",
-                )
-              }
-            />
+            <span className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center">
+              <Switch
+                checked={perm === "granted"}
+                onChange={(v) =>
+                  setPerm(
+                    (typeof v === "boolean" ? v : !(perm === "granted")) ? "granted" : "default",
+                  )
+                }
+              />
+            </span>
           </div>
         </header>
 
@@ -377,7 +381,7 @@ export default function Screen() {
               </>
             )}
           </div>
-          <dl className="grid grid-cols-3 gap-[12px] self-end">
+          <dl className="grid grid-cols-2 gap-[12px] self-end sm:grid-cols-3">
             {[
               ["Running", String(running.length)],
               ["Stopwatch", fmtWatch(watch.ms)],
@@ -396,8 +400,8 @@ export default function Screen() {
           </dl>
         </section>
 
-        <div className="mt-[24px] grid gap-[24px] lg:grid-cols-3">
-          <div className="lg:col-span-2">
+        <div className="mt-[24px] grid gap-[24px] md:grid-cols-2 lg:grid-cols-3">
+          <div className="md:col-span-2 lg:col-span-2">
             <Card style={cardStyle}>
               <CardHeader className="p-[16px] pb-[10px]">
                 <CardTitle className="text-[17px] font-semibold">New countdown</CardTitle>
