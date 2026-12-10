@@ -6,7 +6,14 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useCountdown } from "@/hooks/useCountdown";
+import { useBrowserNotification } from "@/hooks/useBrowserNotification";
 import { useStopwatch } from "@/lib/useStopwatch";
+import {
+  deletePreset as deletePresetFromStorage,
+  listPresets,
+  savePreset as savePresetToStorage,
+} from "@/lib/timerPresets";
+import { loadLastUsedSettings, saveLastUsedSettings } from "@/lib/localSettings";
 
 const {
   Button,
@@ -51,14 +58,6 @@ const INITIAL_TIMERS = [
   },
   { id: "t3", label: "Sencha steep", total: 80000, remaining: 0, status: "done", notify: false },
   { id: "t4", label: "", total: 600000, remaining: 600000, status: "ready", notify: false },
-];
-
-const INITIAL_PRESETS = [
-  { id: "p1", name: "Pomodoro focus", seconds: 1500 },
-  { id: "p2", name: "Espresso shot", seconds: 27 },
-  { id: "p3", name: "Pour-over bloom", seconds: 45 },
-  { id: "p4", name: "Dough proof", seconds: 5400 },
-  { id: "p5", name: "Sencha steep", seconds: 80 },
 ];
 
 // AC-028: seeded in the order they were recorded (lap 1 first).
@@ -136,6 +135,12 @@ export default function Screen() {
   // or acknowledging the alert can cut them off immediately rather than
   // just hiding the banner while the sound finishes on its own.
   const activeSounds = React.useRef([]);
+  // AC-019, AC-020, AC-021, NFR-004: a browser notification is shown on
+  // completion only for a countdown that asked for one and only once
+  // permission has actually been granted; the in-page sound and visual
+  // alert below fire unconditionally, so permission being refused, not yet
+  // decided, or unsupported never stops the countdown from alerting.
+  const browserNotification = useBrowserNotification();
   const {
     timers,
     setTimers,
@@ -147,8 +152,14 @@ export default function Screen() {
     // is shown completed. AC-018: with several countdowns running, the
     // alert names the one that finished, by its label or (unlabelled) by
     // its position, rather than announcing completion anonymously.
-    onFinish: () => {
+    onFinish: (timer) => {
       activeSounds.current.push(playCompletionSound());
+      if (timer.notify) {
+        const i = timers.findIndex((t) => t.id === timer.id);
+        browserNotification.notify(`${nameOf(timer, i)} finished`, {
+          body: "Your countdown reached 00:00:00.",
+        });
+      }
     },
   });
 
@@ -162,12 +173,23 @@ export default function Screen() {
     alertingTimers.forEach((t) => acknowledgeTimer(t.id));
   };
   const watch = useStopwatch(212900, 100, INITIAL_LAPS);
-  const [presets, setPresets] = React.useState(INITIAL_PRESETS);
-  const [form, setForm] = React.useState({ label: "", h: "0", m: "10", s: "0" });
+  // AC-031, AC-033, NFR-005: presets are read from, and written straight
+  // back to, this browser's own storage -- never sent anywhere else.
+  const [presets, setPresets] = React.useState(() => listPresets());
+  // AC-034, AC-035, AC-036, NFR-005, NFR-006: the duration entry starts from
+  // whatever was last used in this browser, if anything was saved here, and
+  // otherwise falls back to the same default a first-time visitor sees.
+  const [form, setForm] = React.useState(
+    () => loadLastUsedSettings() ?? { label: "", h: "0", m: "10", s: "0" },
+  );
+  React.useEffect(() => {
+    saveLastUsedSettings(form);
+  }, [form]);
   const [formError, setFormError] = React.useState("");
   const [notice, setNotice] = React.useState("");
   const [confirm, setConfirm] = React.useState(null);
-  const [perm, setPerm] = React.useState("default");
+  const perm =
+    browserNotification.permission === "unsupported" ? "default" : browserNotification.permission;
   const seq = React.useRef(5);
 
   const running = timers.filter((t) => t.status === "running");
@@ -238,26 +260,24 @@ export default function Screen() {
     );
   };
 
-  const savePreset = () => {
+  // AC-031, NFR-005: saves the currently configured duration as a preset
+  // in this browser's own storage, and shows it in the preset list.
+  const addPreset = () => {
     const { total, error } = parseForm();
     if (error) {
       setFormError(error);
       setNotice("");
       return;
     }
-    setPresets((p) => [
-      {
-        id: "p" + ++seq.current,
-        name: form.label.trim() || fmtClock(total * 1000),
-        seconds: total,
-      },
-      ...p,
-    ]);
+    const saved = savePresetToStorage(form.label.trim() || fmtClock(total * 1000), total);
+    setPresets((p) => [saved, ...p]);
     normaliseInto(total);
     setFormError("");
     setNotice("Preset saved in this browser.");
   };
 
+  // AC-032: selecting a saved preset sets up a ready-to-start countdown
+  // with that preset's duration, and fills the duration fields with it too.
   const applyPreset = (p) => {
     setForm({
       label: p.name,
@@ -342,11 +362,13 @@ export default function Screen() {
             <span className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center">
               <Switch
                 checked={perm === "granted"}
-                onChange={(v) =>
-                  setPerm(
-                    (typeof v === "boolean" ? v : !(perm === "granted")) ? "granted" : "default",
-                  )
-                }
+                onChange={(v) => {
+                  const turningOn = typeof v === "boolean" ? v : !(perm === "granted");
+                  // AC-021: enabling notifications for a countdown asks the
+                  // browser for permission when it has not yet been decided;
+                  // it otherwise just reports the existing decision.
+                  if (turningOn) browserNotification.requestPermission();
+                }}
               />
             </span>
           </div>
@@ -524,7 +546,7 @@ export default function Screen() {
                     >
                       <Plus className="h-4 w-4" aria-hidden="true" /> Add countdown
                     </Button>
-                    <Button type="button" className={btn} style={quietBtn} onClick={savePreset}>
+                    <Button type="button" className={btn} style={quietBtn} onClick={addPreset}>
                       Save as preset
                     </Button>
                   </div>
@@ -740,6 +762,7 @@ export default function Screen() {
                               className={btn}
                               style={primaryBtn}
                               onClick={() => {
+                                deletePresetFromStorage(p.id);
                                 setPresets((ps) => ps.filter((x) => x.id !== p.id));
                                 setConfirm(null);
                               }}
@@ -779,9 +802,6 @@ export default function Screen() {
                     ))}
                   </ul>
                 )}
-                <p className="mt-[12px] text-[11px]" style={{ color: muted }}>
-                  Last saved to this browser at 09:41 today.
-                </p>
               </CardContent>
             </Card>
           </div>

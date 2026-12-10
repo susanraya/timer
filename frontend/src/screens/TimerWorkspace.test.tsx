@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Screen from "./TimerWorkspace";
+import { listPresets, savePreset } from "@/lib/timerPresets";
+import { loadLastUsedSettings } from "@/lib/localSettings";
 
 // jsdom does not run a real layout/paint engine, so these tests check the
 // responsive contract the markup makes: the Tailwind breakpoint classes that
@@ -528,6 +530,124 @@ describe("TimerWorkspace completion alerts", () => {
   });
 });
 
+describe("TimerWorkspace browser notifications", () => {
+  let oscillators: { start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }[];
+  let notifications: { title: string; options?: NotificationOptions }[];
+
+  class FakeNotification {
+    static permission: NotificationPermission;
+    static requestPermission: () => Promise<NotificationPermission>;
+    constructor(title: string, options?: NotificationOptions) {
+      notifications.push({ title, options });
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    oscillators = [];
+    notifications = [];
+    class FakeAudioContext {
+      currentTime = 0;
+      destination = {};
+      createGain() {
+        return {
+          gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+          connect: vi.fn(),
+        };
+      }
+      createOscillator() {
+        const osc = { frequency: { value: 0 }, connect: vi.fn(), start: vi.fn(), stop: vi.fn() };
+        oscillators.push(osc);
+        return osc;
+      }
+    }
+    vi.stubGlobal("AudioContext", FakeAudioContext);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const addCountdown = (seconds: number, label = "") => {
+    fireEvent.change(screen.getByLabelText("Label (optional)"), { target: { value: label } });
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: String(seconds) } });
+    fireEvent.click(screen.getByRole("button", { name: /add countdown/i }));
+  };
+
+  const notifSwitch = () => document.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+  it("[AC-021] requests browser notification permission once notifications are enabled, while it has not yet been decided", async () => {
+    FakeNotification.permission = "default";
+    const requestPermission = vi.fn().mockResolvedValue("granted");
+    FakeNotification.requestPermission = requestPermission;
+    vi.stubGlobal("Notification", FakeNotification);
+
+    render(<Screen />);
+
+    await act(async () => {
+      fireEvent.click(notifSwitch());
+    });
+
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+  });
+
+  it("[AC-019] shows a browser notification naming the countdown once it reaches zero, with permission already granted", async () => {
+    FakeNotification.permission = "granted";
+    FakeNotification.requestPermission = vi.fn().mockResolvedValue("granted");
+    vi.stubGlobal("Notification", FakeNotification);
+
+    render(<Screen />);
+    await act(async () => {
+      fireEvent.click(notifSwitch());
+    });
+    addCountdown(1, "Egg timer");
+
+    const card = screen.getByText("Egg timer").closest("li") as HTMLElement;
+    fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+    act(() => vi.advanceTimersByTime(1200));
+
+    expect(notifications.some((n) => n.title.includes("Egg timer"))).toBe(true);
+  });
+
+  it("[AC-020] still plays the in-page sound and shows the visual alert, without failing, when permission has been denied", () => {
+    FakeNotification.permission = "denied";
+    FakeNotification.requestPermission = vi.fn().mockResolvedValue("denied");
+    vi.stubGlobal("Notification", FakeNotification);
+
+    render(<Screen />);
+    addCountdown(1, "Egg timer");
+
+    const card = screen.getByText("Egg timer").closest("li") as HTMLElement;
+    expect(() => {
+      fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+      act(() => vi.advanceTimersByTime(1200));
+    }).not.toThrow();
+
+    expect(within(card).getByText("Finished")).toBeInTheDocument();
+    expect(oscillators.length).toBeGreaterThan(0);
+    expect(notifications).toHaveLength(0);
+  });
+
+  it("[AC-020] still plays the in-page sound and shows the visual alert, without failing, when there is no Notification API at all", () => {
+    vi.stubGlobal("Notification", undefined);
+
+    render(<Screen />);
+    addCountdown(1, "Egg timer");
+
+    const card = screen.getByText("Egg timer").closest("li") as HTMLElement;
+    expect(() => {
+      fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+      act(() => vi.advanceTimersByTime(1200));
+    }).not.toThrow();
+
+    expect(within(card).getByText("Finished")).toBeInTheDocument();
+    expect(oscillators.length).toBeGreaterThan(0);
+  });
+});
+
 describe("TimerWorkspace stopwatch controls", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -830,5 +950,157 @@ describe("TimerWorkspace completion alert", () => {
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(within(doughProof).getByText("Finished")).toBeInTheDocument();
+  });
+});
+
+describe("TimerWorkspace preset controls", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  const countdownList = (container: HTMLElement) =>
+    container.querySelector("ul.mt-\\[12px\\].grid.gap-\\[12px\\].sm\\:grid-cols-2") as HTMLElement;
+
+  const presetsCard = () =>
+    screen.getByRole("heading", { name: "Presets" }).closest("div")!.parentElement as HTMLElement;
+
+  it("[AC-031] shows no presets saved when none have been saved in this browser yet", () => {
+    render(<Screen />);
+
+    expect(screen.getByText("No presets saved")).toBeInTheDocument();
+  });
+
+  it("[AC-031] saves a configured duration as a preset, storing it in the browser and listing it", () => {
+    render(<Screen />);
+
+    fireEvent.change(screen.getByLabelText("Label (optional)"), {
+      target: { value: "Yoga break" },
+    });
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: "0" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /save as preset/i }));
+
+    expect(screen.getByText("Yoga break")).toBeInTheDocument();
+    expect(screen.getByText("Preset saved in this browser.")).toBeInTheDocument();
+
+    const stored = listPresets();
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ name: "Yoga break", seconds: 300 });
+  });
+
+  it("[AC-031] refuses to save a preset when the configured duration is zero", () => {
+    render(<Screen />);
+
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: "0" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /save as preset/i }));
+
+    expect(
+      screen.getByText("Set a duration above zero before starting. Even 30 seconds will do."),
+    ).toBeInTheDocument();
+    expect(listPresets()).toHaveLength(0);
+  });
+
+  it("[AC-032] sets up a ready countdown with the selected preset's duration once it is selected", () => {
+    savePreset("Pomodoro focus", 1500);
+    const { container } = render(<Screen />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Use" }));
+
+    expect(screen.getByText("Pomodoro focus is set up and ready to start.")).toBeInTheDocument();
+
+    const list = countdownList(container);
+    const matches = within(list).getAllByText("Pomodoro focus");
+    const newCard = matches[matches.length - 1].closest("li") as HTMLElement;
+    expect(within(newCard).getByText("set for 00:25:00")).toBeInTheDocument();
+    expect(within(newCard).getByRole("button", { name: "Start" })).toBeInTheDocument();
+  });
+
+  it("[AC-033] removes a deleted preset from the list of presets, and from the browser's storage", () => {
+    const preset = savePreset("Espresso shot", 27);
+    render(<Screen />);
+
+    expect(screen.getByText("Espresso shot")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /delete preset espresso shot/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(screen.queryByText("Espresso shot")).not.toBeInTheDocument();
+    expect(screen.getByText("No presets saved")).toBeInTheDocument();
+    expect(listPresets().some((p) => p.id === preset.id)).toBe(false);
+  });
+
+  it("[AC-033] keeps the preset in the list when the deletion is cancelled", () => {
+    savePreset("Dough proof", 5400);
+    render(<Screen />);
+    const card = presetsCard();
+
+    fireEvent.click(within(card).getByRole("button", { name: /delete preset dough proof/i }));
+    fireEvent.click(within(card).getByRole("button", { name: "Keep" }));
+
+    expect(within(card).getByText("Dough proof")).toBeInTheDocument();
+    expect(listPresets()).toHaveLength(1);
+  });
+});
+
+describe("TimerWorkspace last-used settings", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("[AC-034] restores the last-used duration entry from this browser on return", () => {
+    const first = render(<Screen />);
+    fireEvent.change(screen.getByLabelText("Label (optional)"), {
+      target: { value: "Dough proof" },
+    });
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "30" } });
+    fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: "0" } });
+
+    expect(loadLastUsedSettings()).toEqual({ label: "Dough proof", h: "1", m: "30", s: "0" });
+    first.unmount();
+
+    // Simulate returning to the app in the same browser: a fresh mount
+    // picks the saved entry back up instead of the first-time default.
+    render(<Screen />);
+
+    expect(screen.getByLabelText("Label (optional)")).toHaveValue("Dough proof");
+    expect(screen.getByLabelText("Hours")).toHaveValue(1);
+    expect(screen.getByLabelText("Minutes")).toHaveValue(30);
+    expect(screen.getByLabelText("Seconds")).toHaveValue(0);
+  });
+
+  it("[AC-035] starts from the first-time default when this browser's storage holds nothing, as on a different browser or device", () => {
+    render(<Screen />);
+
+    // Nothing was ever saved here, so it behaves exactly like a different
+    // browser or device would: the plain first-time default, not another
+    // browser's entry.
+    expect(screen.getByLabelText("Label (optional)")).toHaveValue("");
+    expect(screen.getByLabelText("Hours")).toHaveValue(0);
+    expect(screen.getByLabelText("Minutes")).toHaveValue(10);
+    expect(screen.getByLabelText("Seconds")).toHaveValue(0);
+  });
+
+  it("[AC-036] loses the last-used duration entry once this browser's storage is cleared", () => {
+    const first = render(<Screen />);
+    fireEvent.change(screen.getByLabelText("Label (optional)"), {
+      target: { value: "Pomodoro focus" },
+    });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "25" } });
+
+    expect(loadLastUsedSettings()).not.toBeNull();
+
+    window.localStorage.clear();
+    first.unmount();
+
+    render(<Screen />);
+
+    expect(screen.getByLabelText("Label (optional)")).toHaveValue("");
+    expect(screen.getByLabelText("Minutes")).toHaveValue(10);
   });
 });
