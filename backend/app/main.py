@@ -11,9 +11,9 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from sqlalchemy import inspect
 
 from app import auth
@@ -86,12 +86,19 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(spa.router)
 
-# The compiled frontend's JS and CSS chunks (Vite's "assets" subfolder), served as
-# plain static files beside the SPA shell that spa.router's GET / returns. Mounted only
-# when a build is present, so a checkout with no `npm run build` yet still starts.
-_assets_dir = spa.static_dir() / "assets"
-if _assets_dir.is_dir():
-    app.mount("/assets", StaticFiles(directory=str(_assets_dir)), name="spa-assets")
+
+# The compiled frontend's JS and CSS chunks (Vite's "assets" subfolder), served
+# beside the SPA shell that spa.router's GET / returns. Each request re-reads
+# spa.static_dir() (which itself re-reads FRONTEND_DIST_DIR), the same way
+# spa.serve_app() does, so a build that appears -- or a FRONTEND_DIST_DIR that
+# changes -- after the process has started is picked up without a restart.
+@app.get("/assets/{file_path:path}")
+async def serve_asset(file_path: str) -> FileResponse:
+    """Serves one compiled asset file, 404 when no build (or no such file) exists."""
+    asset_path = spa.static_dir() / "assets" / file_path
+    if not asset_path.is_file():
+        raise HTTPException(status_code=404)
+    return FileResponse(asset_path)
 
 
 @app.get("/health")
