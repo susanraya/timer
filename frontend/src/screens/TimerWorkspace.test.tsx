@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import Screen from "./TimerWorkspace";
@@ -91,5 +91,89 @@ describe("TimerWorkspace responsive layout", () => {
       screen.getAllByRole("button", { name: /^(start|pause|resume)$/i }).length,
     ).toBeGreaterThan(0);
     expect(screen.getAllByRole("button", { name: /^reset$/i }).length).toBeGreaterThan(1);
+  });
+});
+
+describe("TimerWorkspace duration input", () => {
+  it("[AC-005] shows the total configured duration as hours, minutes and seconds are entered", () => {
+    render(<Screen />);
+
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: "3" } });
+
+    const preview = screen.getByTestId("duration-preview");
+    expect(preview.textContent).toBe("Total duration 01:02:03 is ready to start.");
+
+    const addButton = screen.getByRole("button", { name: /add countdown/i });
+    expect(addButton).toBeEnabled();
+  });
+
+  it("[AC-006] normalises a seconds value of 60 or more into the rolled-up total", () => {
+    render(<Screen />);
+
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: "90" } });
+
+    expect(screen.getByTestId("duration-preview").textContent).toBe(
+      "Total duration 00:01:30 is ready to start.",
+    );
+  });
+
+  it("[AC-006] normalises a minutes value of 60 or more into the rolled-up total", () => {
+    render(<Screen />);
+
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "75" } });
+    fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: "0" } });
+
+    expect(screen.getByTestId("duration-preview").textContent).toBe(
+      "Total duration 01:15:00 is ready to start.",
+    );
+  });
+
+  it("[AC-006] treats a negative entry as zero so the configured duration stays non-negative", () => {
+    render(<Screen />);
+
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "-5" } });
+    fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: "0" } });
+
+    expect(screen.getByTestId("duration-preview").textContent).toBe(
+      "Set hours, minutes or seconds above zero to start a countdown.",
+    );
+  });
+
+  it("[AC-006] treats a negative minutes entry as zero rather than subtracting from the total", () => {
+    render(<Screen />);
+
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "-30" } });
+    fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: "0" } });
+
+    // A negative minutes value must not reduce the hour below its own value:
+    // it is normalised to zero minutes, not -30 minutes.
+    expect(screen.getByTestId("duration-preview").textContent).toBe(
+      "Total duration 01:00:00 is ready to start.",
+    );
+  });
+
+  it("[AC-007] blocks starting the timer when hours, minutes and seconds are all zero", () => {
+    render(<Screen />);
+
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: "0" } });
+
+    const addButton = screen.getByRole("button", { name: /add countdown/i });
+    expect(addButton).toBeDisabled();
+    expect(screen.getByTestId("duration-preview").textContent).toBe(
+      "Set hours, minutes or seconds above zero to start a countdown.",
+    );
+
+    const countBefore = screen.getByText(/your countdowns/i).textContent;
+    fireEvent.click(addButton);
+    expect(screen.getByText(/your countdowns/i).textContent).toBe(countBefore);
   });
 });

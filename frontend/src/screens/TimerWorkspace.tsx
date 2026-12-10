@@ -165,6 +165,20 @@ export default function Screen() {
       s: String(total % 60),
     }));
 
+  // Live preview of the duration the three fields add up to: negative or
+  // non-numeric parts count as zero here (normalised for display), while
+  // values of 60+ in a single field simply roll into the total, which is
+  // what "the timer shows the total configured duration" means before the
+  // entry is ever confirmed with Add countdown.
+  const previewSeconds = (() => {
+    const h = Number(form.h || 0),
+      m = Number(form.m || 0),
+      s = Number(form.s || 0);
+    if ([h, m, s].some((v) => Number.isNaN(v))) return 0;
+    const clamp = (v) => Math.max(0, Math.floor(v));
+    return clamp(h) * 3600 + clamp(m) * 60 + clamp(s);
+  })();
+
   const addCountdown = (e) => {
     e.preventDefault();
     const { total, error } = parseForm();
@@ -446,6 +460,15 @@ export default function Screen() {
                       </div>
                     ))}
                   </div>
+                  <p
+                    data-testid="duration-preview"
+                    className="tw-num mt-[10px] text-[13px] font-medium"
+                    style={{ color: previewSeconds > 0 ? ink : muted }}
+                  >
+                    {previewSeconds > 0
+                      ? `Total duration ${fmtClock(previewSeconds * 1000)} is ready to start.`
+                      : "Set hours, minutes or seconds above zero to start a countdown."}
+                  </p>
                   {formError && (
                     <p
                       className="tw-in mt-[10px] flex items-center gap-[6px] text-[13px] font-medium"
@@ -461,7 +484,12 @@ export default function Screen() {
                     </p>
                   )}
                   <div className="mt-[16px] flex flex-wrap gap-[8px]">
-                    <Button type="submit" className={btn} style={primaryBtn}>
+                    <Button
+                      type="submit"
+                      className={btn}
+                      style={primaryBtn}
+                      disabled={previewSeconds <= 0}
+                    >
                       <Plus className="h-4 w-4" aria-hidden="true" /> Add countdown
                     </Button>
                     <Button type="button" className={btn} style={quietBtn} onClick={savePreset}>
