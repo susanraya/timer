@@ -6,6 +6,7 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useCountdown } from "@/hooks/useCountdown";
+import { useBrowserNotification } from "@/hooks/useBrowserNotification";
 import { useStopwatch } from "@/lib/useStopwatch";
 
 const {
@@ -136,6 +137,12 @@ export default function Screen() {
   // or acknowledging the alert can cut them off immediately rather than
   // just hiding the banner while the sound finishes on its own.
   const activeSounds = React.useRef([]);
+  // AC-019, AC-020, AC-021, NFR-004: a browser notification is shown on
+  // completion only for a countdown that asked for one and only once
+  // permission has actually been granted; the in-page sound and visual
+  // alert below fire unconditionally, so permission being refused, not yet
+  // decided, or unsupported never stops the countdown from alerting.
+  const browserNotification = useBrowserNotification();
   const {
     timers,
     setTimers,
@@ -147,8 +154,14 @@ export default function Screen() {
     // is shown completed. AC-018: with several countdowns running, the
     // alert names the one that finished, by its label or (unlabelled) by
     // its position, rather than announcing completion anonymously.
-    onFinish: () => {
+    onFinish: (timer) => {
       activeSounds.current.push(playCompletionSound());
+      if (timer.notify) {
+        const i = timers.findIndex((t) => t.id === timer.id);
+        browserNotification.notify(`${nameOf(timer, i)} finished`, {
+          body: "Your countdown reached 00:00:00.",
+        });
+      }
     },
   });
 
@@ -167,7 +180,8 @@ export default function Screen() {
   const [formError, setFormError] = React.useState("");
   const [notice, setNotice] = React.useState("");
   const [confirm, setConfirm] = React.useState(null);
-  const [perm, setPerm] = React.useState("default");
+  const perm =
+    browserNotification.permission === "unsupported" ? "default" : browserNotification.permission;
   const seq = React.useRef(5);
 
   const running = timers.filter((t) => t.status === "running");
@@ -342,11 +356,13 @@ export default function Screen() {
             <span className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center">
               <Switch
                 checked={perm === "granted"}
-                onChange={(v) =>
-                  setPerm(
-                    (typeof v === "boolean" ? v : !(perm === "granted")) ? "granted" : "default",
-                  )
-                }
+                onChange={(v) => {
+                  const turningOn = typeof v === "boolean" ? v : !(perm === "granted");
+                  // AC-021: enabling notifications for a countdown asks the
+                  // browser for permission when it has not yet been decided;
+                  // it otherwise just reports the existing decision.
+                  if (turningOn) browserNotification.requestPermission();
+                }}
               />
             </span>
           </div>

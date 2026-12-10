@@ -528,6 +528,124 @@ describe("TimerWorkspace completion alerts", () => {
   });
 });
 
+describe("TimerWorkspace browser notifications", () => {
+  let oscillators: { start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }[];
+  let notifications: { title: string; options?: NotificationOptions }[];
+
+  class FakeNotification {
+    static permission: NotificationPermission;
+    static requestPermission: () => Promise<NotificationPermission>;
+    constructor(title: string, options?: NotificationOptions) {
+      notifications.push({ title, options });
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    oscillators = [];
+    notifications = [];
+    class FakeAudioContext {
+      currentTime = 0;
+      destination = {};
+      createGain() {
+        return {
+          gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+          connect: vi.fn(),
+        };
+      }
+      createOscillator() {
+        const osc = { frequency: { value: 0 }, connect: vi.fn(), start: vi.fn(), stop: vi.fn() };
+        oscillators.push(osc);
+        return osc;
+      }
+    }
+    vi.stubGlobal("AudioContext", FakeAudioContext);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const addCountdown = (seconds: number, label = "") => {
+    fireEvent.change(screen.getByLabelText("Label (optional)"), { target: { value: label } });
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: String(seconds) } });
+    fireEvent.click(screen.getByRole("button", { name: /add countdown/i }));
+  };
+
+  const notifSwitch = () => document.querySelector('input[type="checkbox"]') as HTMLInputElement;
+
+  it("[AC-021] requests browser notification permission once notifications are enabled, while it has not yet been decided", async () => {
+    FakeNotification.permission = "default";
+    const requestPermission = vi.fn().mockResolvedValue("granted");
+    FakeNotification.requestPermission = requestPermission;
+    vi.stubGlobal("Notification", FakeNotification);
+
+    render(<Screen />);
+
+    await act(async () => {
+      fireEvent.click(notifSwitch());
+    });
+
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+  });
+
+  it("[AC-019] shows a browser notification naming the countdown once it reaches zero, with permission already granted", async () => {
+    FakeNotification.permission = "granted";
+    FakeNotification.requestPermission = vi.fn().mockResolvedValue("granted");
+    vi.stubGlobal("Notification", FakeNotification);
+
+    render(<Screen />);
+    await act(async () => {
+      fireEvent.click(notifSwitch());
+    });
+    addCountdown(1, "Egg timer");
+
+    const card = screen.getByText("Egg timer").closest("li") as HTMLElement;
+    fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+    act(() => vi.advanceTimersByTime(1200));
+
+    expect(notifications.some((n) => n.title.includes("Egg timer"))).toBe(true);
+  });
+
+  it("[AC-020] still plays the in-page sound and shows the visual alert, without failing, when permission has been denied", () => {
+    FakeNotification.permission = "denied";
+    FakeNotification.requestPermission = vi.fn().mockResolvedValue("denied");
+    vi.stubGlobal("Notification", FakeNotification);
+
+    render(<Screen />);
+    addCountdown(1, "Egg timer");
+
+    const card = screen.getByText("Egg timer").closest("li") as HTMLElement;
+    expect(() => {
+      fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+      act(() => vi.advanceTimersByTime(1200));
+    }).not.toThrow();
+
+    expect(within(card).getByText("Finished")).toBeInTheDocument();
+    expect(oscillators.length).toBeGreaterThan(0);
+    expect(notifications).toHaveLength(0);
+  });
+
+  it("[AC-020] still plays the in-page sound and shows the visual alert, without failing, when there is no Notification API at all", () => {
+    vi.stubGlobal("Notification", undefined);
+
+    render(<Screen />);
+    addCountdown(1, "Egg timer");
+
+    const card = screen.getByText("Egg timer").closest("li") as HTMLElement;
+    expect(() => {
+      fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+      act(() => vi.advanceTimersByTime(1200));
+    }).not.toThrow();
+
+    expect(within(card).getByText("Finished")).toBeInTheDocument();
+    expect(oscillators.length).toBeGreaterThan(0);
+  });
+});
+
 describe("TimerWorkspace stopwatch controls", () => {
   beforeEach(() => {
     vi.useFakeTimers();
