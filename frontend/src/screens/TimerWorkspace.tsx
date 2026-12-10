@@ -6,6 +6,7 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useCountdown } from "@/hooks/useCountdown";
+import { useStopwatch } from "@/lib/useStopwatch";
 
 const {
   Button,
@@ -100,7 +101,7 @@ export default function Screen() {
     onFinish: (t) =>
       setAlerts((a) => (a.some((x) => x.id === t.id) ? a : [...a, { id: t.id, label: t.label }])),
   });
-  const [watch, setWatch] = React.useState({ ms: 212900, running: false });
+  const watch = useStopwatch(212900);
   const [laps, setLaps] = React.useState(INITIAL_LAPS);
   const [presets, setPresets] = React.useState(INITIAL_PRESETS);
   const [form, setForm] = React.useState({ label: "", h: "0", m: "10", s: "0" });
@@ -109,17 +110,6 @@ export default function Screen() {
   const [confirm, setConfirm] = React.useState(null);
   const [perm, setPerm] = React.useState("default");
   const seq = React.useRef(5);
-
-  const watchRef = React.useRef(watch);
-  watchRef.current = watch;
-
-  React.useEffect(() => {
-    const id = setInterval(() => {
-      const w = watchRef.current;
-      if (w.running) setWatch({ ...w, ms: w.ms + 100 });
-    }, 100);
-    return () => clearInterval(id);
-  }, []);
 
   const nameOf = (t, i) => (t.label.trim() ? t.label.trim() : `Countdown ${i + 1}`);
   const running = timers.filter((t) => t.status === "running");
@@ -617,7 +607,7 @@ export default function Screen() {
                   <Button
                     className={btn}
                     style={watch.running ? quietBtn : primaryBtn}
-                    onClick={() => setWatch((w) => ({ ...w, running: !w.running }))}
+                    onClick={() => watch.toggle()}
                   >
                     {watch.running ? "Pause" : watch.ms > 0 ? "Resume" : "Start"}
                   </Button>
@@ -634,7 +624,7 @@ export default function Screen() {
                     style={quietBtn}
                     disabled={watch.ms === 0 && laps.length === 0}
                     onClick={() => {
-                      setWatch({ ms: 0, running: false });
+                      watch.reset();
                       setLaps([]);
                     }}
                   >

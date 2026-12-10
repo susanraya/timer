@@ -284,3 +284,111 @@ describe("TimerWorkspace countdown controls", () => {
     expect(within(running).getByText(/^\d\d:\d\d:\d\d$/).textContent).not.toBe(runningBefore);
   });
 });
+
+describe("TimerWorkspace stopwatch controls", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const stopwatchCard = () =>
+    screen.getByRole("heading", { name: "Stopwatch" }).closest("div")!.parentElement as HTMLElement;
+
+  const stopwatchValue = (card: HTMLElement) =>
+    within(card).getByText(/^\d\d:\d\d\.\d\d$/).textContent;
+
+  it("[AC-023] increases the elapsed time continuously once a stopped stopwatch at zero is started", () => {
+    render(<Screen />);
+    const card = stopwatchCard();
+    fireEvent.click(within(card).getByRole("button", { name: "Reset" }));
+
+    expect(stopwatchValue(card)).toBe("00:00.00");
+    fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+
+    act(() => vi.advanceTimersByTime(1000));
+    const after = stopwatchValue(card);
+    expect(after).not.toBe("00:00.00");
+  });
+
+  it("[AC-024] stops the elapsed time increasing and holds its value once a running stopwatch is paused", () => {
+    render(<Screen />);
+    const card = stopwatchCard();
+    fireEvent.click(within(card).getByRole("button", { name: "Reset" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+
+    act(() => vi.advanceTimersByTime(2000));
+    fireEvent.click(within(card).getByRole("button", { name: "Pause" }));
+    const held = stopwatchValue(card);
+
+    act(() => vi.advanceTimersByTime(3000));
+    expect(stopwatchValue(card)).toBe(held);
+    expect(within(card).getByRole("button", { name: "Resume" })).toBeInTheDocument();
+  });
+
+  it("[AC-025] continues increasing from where it was paused once a paused stopwatch is resumed", () => {
+    render(<Screen />);
+    const card = stopwatchCard();
+    fireEvent.click(within(card).getByRole("button", { name: "Reset" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+
+    act(() => vi.advanceTimersByTime(2000));
+    fireEvent.click(within(card).getByRole("button", { name: "Pause" }));
+    const held = stopwatchValue(card);
+
+    fireEvent.click(within(card).getByRole("button", { name: "Resume" }));
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(within(card).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+    expect(stopwatchValue(card)).not.toBe(held);
+  });
+
+  it("[AC-026] returns the elapsed time to zero and stops the stopwatch once a running stopwatch is reset", () => {
+    render(<Screen />);
+    const card = stopwatchCard();
+    fireEvent.click(within(card).getByRole("button", { name: "Resume" }));
+    act(() => vi.advanceTimersByTime(2000));
+
+    fireEvent.click(within(card).getByRole("button", { name: "Reset" }));
+
+    expect(stopwatchValue(card)).toBe("00:00.00");
+    expect(within(card).getByRole("button", { name: "Start" })).toBeInTheDocument();
+  });
+
+  it("[AC-026] returns the elapsed time to zero and stops the stopwatch once a paused stopwatch is reset", () => {
+    render(<Screen />);
+    const card = stopwatchCard();
+    fireEvent.click(within(card).getByRole("button", { name: "Resume" }));
+    act(() => vi.advanceTimersByTime(2000));
+    fireEvent.click(within(card).getByRole("button", { name: "Pause" }));
+
+    fireEvent.click(within(card).getByRole("button", { name: "Reset" }));
+
+    expect(stopwatchValue(card)).toBe("00:00.00");
+    expect(within(card).getByRole("button", { name: "Start" })).toBeInTheDocument();
+  });
+
+  it("[NFR-003] keeps the stopwatch independent from a running countdown: pausing the stopwatch leaves the countdown decreasing", () => {
+    const { container } = render(<Screen />);
+    const card = stopwatchCard();
+    const list = container.querySelector(
+      "ul.mt-\\[12px\\].grid.gap-\\[12px\\].sm\\:grid-cols-2",
+    ) as HTMLElement;
+    const countdown = within(list).getByText("Dough proof").closest("li") as HTMLElement;
+
+    fireEvent.click(within(card).getByRole("button", { name: "Reset" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+    const countdownBefore = within(countdown).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+
+    act(() => vi.advanceTimersByTime(2000));
+    fireEvent.click(within(card).getByRole("button", { name: "Pause" }));
+    const stopwatchHeld = stopwatchValue(card);
+
+    act(() => vi.advanceTimersByTime(2000));
+
+    expect(stopwatchValue(card)).toBe(stopwatchHeld);
+    expect(within(countdown).getByText(/^\d\d:\d\d:\d\d$/).textContent).not.toBe(countdownBefore);
+  });
+});
