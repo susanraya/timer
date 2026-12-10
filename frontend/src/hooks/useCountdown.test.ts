@@ -282,4 +282,39 @@ describe("useCountdown", () => {
     expect(c2.status).toBe("running");
     expect(c2.completed).not.toBe(true);
   });
+
+  it("[AC-022] marks a finished countdown acknowledged without changing its status, remaining time or completed flag", () => {
+    const { result } = renderHook(() =>
+      useCountdown([makeTimer({ total: 1000, remaining: 1000 })]),
+    );
+
+    act(() => result.current.start("c1"));
+    act(() => vi.advanceTimersByTime(1200));
+    expect(result.current.timers[0].status).toBe("done");
+    expect(result.current.timers[0].completed).toBe(true);
+    expect(result.current.timers[0].acknowledged).not.toBe(true);
+
+    act(() => result.current.acknowledge("c1"));
+
+    expect(result.current.timers[0].acknowledged).toBe(true);
+    expect(result.current.timers[0].status).toBe("done");
+    expect(result.current.timers[0].completed).toBe(true);
+    expect(result.current.timers[0].remaining).toBe(0);
+  });
+
+  it("[AC-022] clears the acknowledged flag once a finished countdown is reset", () => {
+    const { result } = renderHook(() =>
+      useCountdown([makeTimer({ total: 1000, remaining: 1000 })]),
+    );
+
+    act(() => result.current.start("c1"));
+    act(() => vi.advanceTimersByTime(1200));
+    act(() => result.current.acknowledge("c1"));
+    expect(result.current.timers[0].acknowledged).toBe(true);
+
+    act(() => result.current.reset("c1"));
+
+    expect(result.current.timers[0].acknowledged).not.toBe(true);
+    expect(result.current.timers[0].status).toBe("ready");
+  });
 });

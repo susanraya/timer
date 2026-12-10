@@ -82,10 +82,14 @@ const fmtWatch = (ms) => {
 // fetched; wrapped in try/catch because some test environments (and some
 // browsers, before a user gesture) have no AudioContext at all -- the
 // visible completed state still shows even when the sound cannot play.
+//
+// AC-022: returns a stop function so the sound can be cut short the moment
+// the alert is dismissed or acknowledged, rather than only ever fading out
+// on its own timer.
 function playCompletionSound() {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
+    if (!Ctx) return () => {};
     const ctx = new Ctx();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -97,8 +101,17 @@ function playCompletionSound() {
     gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.4);
     osc.start();
     osc.stop(ctx.currentTime + 0.4);
+    return () => {
+      try {
+        osc.stop();
+        ctx.close();
+      } catch {
+        // Already stopped or closed; nothing left to silence.
+      }
+    };
   } catch {
     // No audio available here; the visible completed state is enough.
+    return () => {};
   }
 }
 
@@ -118,24 +131,35 @@ export default function Screen() {
 
   const nameOf = (t, i) => (t.label.trim() ? t.label.trim() : `Countdown ${i + 1}`);
 
-  const [alerts, setAlerts] = React.useState([{ id: "t3", label: "Sencha steep" }]);
+  // AC-022: handles to the still-playing completion sounds, so dismissing
+  // or acknowledging the alert can cut them off immediately rather than
+  // just hiding the banner while the sound finishes on its own.
+  const activeSounds = React.useRef([]);
   const {
     timers,
     setTimers,
     toggle: toggleTimer,
     reset: resetTimer,
+    acknowledge: acknowledgeTimer,
   } = useCountdown(INITIAL_TIMERS, {
     // AC-017: a running countdown reaching zero plays an in-page sound and
     // is shown completed. AC-018: with several countdowns running, the
     // alert names the one that finished, by its label or (unlabelled) by
     // its position, rather than announcing completion anonymously.
-    onFinish: (t) => {
-      const idx = timers.findIndex((x) => x.id === t.id);
-      const label = nameOf(t, idx === -1 ? 0 : idx);
-      setAlerts((a) => (a.some((x) => x.id === t.id) ? a : [...a, { id: t.id, label }]));
-      playCompletionSound();
+    onFinish: () => {
+      activeSounds.current.push(playCompletionSound());
     },
   });
+
+  // AC-022: a countdown is "alerting" once it has finished and its alert has
+  // not yet been dismissed or acknowledged; dismissing it stops the sound
+  // while the countdown itself keeps showing as completed.
+  const alertingTimers = timers.filter((t) => t.status === "done" && !t.acknowledged);
+  const dismissAlerts = () => {
+    activeSounds.current.forEach((stop) => stop());
+    activeSounds.current = [];
+    alertingTimers.forEach((t) => acknowledgeTimer(t.id));
+  };
   const watch = useStopwatch(212900);
   const [laps, setLaps] = React.useState(INITIAL_LAPS);
   const [presets, setPresets] = React.useState(INITIAL_PRESETS);
@@ -334,7 +358,7 @@ export default function Screen() {
           </div>
         </header>
 
-        {alerts.length > 0 && (
+        {alertingTimers.length > 0 && (
           <div
             role="alert"
             className="tw-in mt-[16px] flex flex-wrap items-center justify-between gap-[12px] px-[16px] py-[12px]"
@@ -343,13 +367,21 @@ export default function Screen() {
             <div className="flex items-start gap-[10px]">
               <Bell className="tw-pulse mt-[2px] h-4 w-4 shrink-0" aria-hidden="true" />
               <p className="text-[15px]">
-                {alerts.map((a) => a.label).join(", ")} reached 00:00:00. Sound is playing.
+                {alertingTimers
+                  .map((t) =>
+                    nameOf(
+                      t,
+                      timers.findIndex((x) => x.id === t.id),
+                    ),
+                  )
+                  .join(", ")}{" "}
+                reached 00:00:00. Sound is playing.
               </p>
             </div>
             <Button
               className={btn}
               style={{ background: paper, color: accent, borderRadius: 3, border: "none" }}
-              onClick={() => setAlerts([])}
+              onClick={dismissAlerts}
             >
               <Check className="h-4 w-4" aria-hidden="true" /> Stop sound and dismiss
             </Button>
@@ -574,7 +606,6 @@ export default function Screen() {
                             style={primaryBtn}
                             onClick={() => {
                               setTimers((ts) => ts.filter((x) => x.id !== t.id));
-                              setAlerts((a) => a.filter((x) => x.id !== t.id));
                               setConfirm(null);
                             }}
                           >
@@ -598,14 +629,7 @@ export default function Screen() {
                                 ? "Resume"
                                 : "Start"}
                           </Button>
-                          <Button
-                            className={btn}
-                            style={quietBtn}
-                            onClick={() => {
-                              resetTimer(t.id);
-                              setAlerts((a) => a.filter((x) => x.id !== t.id));
-                            }}
-                          >
+                          <Button className={btn} style={quietBtn} onClick={() => resetTimer(t.id)}>
                             Reset
                           </Button>
                           <Button

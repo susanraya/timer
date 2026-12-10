@@ -635,3 +635,64 @@ describe("TimerWorkspace stopwatch controls", () => {
     expect(within(countdown).getByText(/^\d\d:\d\d:\d\d$/).textContent).not.toBe(countdownBefore);
   });
 });
+
+describe("TimerWorkspace completion alert", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("[AC-022] shows the completion alert, with the sound playing, for an already-finished countdown", () => {
+    render(<Screen />);
+
+    const banner = screen.getByRole("alert");
+    expect(
+      within(banner).getByText(/Sencha steep reached 00:00:00\. Sound is playing\./),
+    ).toBeInTheDocument();
+    expect(
+      within(banner).getByRole("button", { name: /stop sound and dismiss/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("[AC-022] stops the sound and removes the alert once dismissed, while the countdown still shows completed", () => {
+    const { container } = render(<Screen />);
+
+    fireEvent.click(screen.getByRole("button", { name: /stop sound and dismiss/i }));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    const list = container.querySelector(
+      "ul.mt-\\[12px\\].grid.gap-\\[12px\\].sm\\:grid-cols-2",
+    ) as HTMLElement;
+    const finished = within(list).getByText("Sencha steep").closest("li") as HTMLElement;
+    expect(within(finished).getByText("Finished")).toBeInTheDocument();
+  });
+
+  it("[AC-022] raises a fresh alert, naming the countdown, once a running countdown finishes, and dismissing it keeps that countdown completed", () => {
+    const { container } = render(<Screen />);
+    const already = screen.getByRole("alert");
+    fireEvent.click(within(already).getByRole("button", { name: /stop sound and dismiss/i }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    const list = container.querySelector(
+      "ul.mt-\\[12px\\].grid.gap-\\[12px\\].sm\\:grid-cols-2",
+    ) as HTMLElement;
+    const doughProof = within(list).getByText("Dough proof").closest("li") as HTMLElement;
+    // Dough proof (t1) is seeded running with 4127000ms remaining: advance it
+    // all the way to zero so it finishes on its own.
+    act(() => vi.advanceTimersByTime(4127000));
+
+    const banner = screen.getByRole("alert");
+    expect(
+      within(banner).getByText(/Dough proof reached 00:00:00\. Sound is playing\./),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(banner).getByRole("button", { name: /stop sound and dismiss/i }));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(doughProof).getByText("Finished")).toBeInTheDocument();
+  });
+});
