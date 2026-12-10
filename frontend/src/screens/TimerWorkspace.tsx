@@ -61,10 +61,11 @@ const INITIAL_PRESETS = [
   { id: "p5", name: "Sencha steep", seconds: 80 },
 ];
 
+// AC-028: seeded in the order they were recorded (lap 1 first).
 const INITIAL_LAPS = [
-  { n: 3, split: 68400, total: 212900 },
-  { n: 2, split: 71200, total: 144500 },
   { n: 1, split: 73300, total: 73300 },
+  { n: 2, split: 71200, total: 144500 },
+  { n: 3, split: 68400, total: 212900 },
 ];
 
 const pad = (n, w = 2) => String(Math.floor(n)).padStart(w, "0");
@@ -76,6 +77,44 @@ const fmtWatch = (ms) => {
   const v = Math.max(0, ms);
   return `${pad(v / 60000)}:${pad((v % 60000) / 1000)}.${pad((v % 1000) / 10)}`;
 };
+
+// AC-017: a short in-page beep, played once a countdown reaches zero. Built
+// from the Web Audio API rather than an <audio> file so nothing needs to be
+// fetched; wrapped in try/catch because some test environments (and some
+// browsers, before a user gesture) have no AudioContext at all -- the
+// visible completed state still shows even when the sound cannot play.
+//
+// AC-022: returns a stop function so the sound can be cut short the moment
+// the alert is dismissed or acknowledged, rather than only ever fading out
+// on its own timer.
+function playCompletionSound() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return () => {};
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.value = 880;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.4);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.4);
+    return () => {
+      try {
+        osc.stop();
+        ctx.close();
+      } catch {
+        // Already stopped or closed; nothing left to silence.
+      }
+    };
+  } catch {
+    // No audio available here; the visible completed state is enough.
+    return () => {};
+  }
+}
 
 export default function Screen() {
   const ink = brand.primaryColor;
@@ -91,18 +130,38 @@ export default function Screen() {
     boxShadow: "none",
   };
 
-  const [alerts, setAlerts] = React.useState([{ id: "t3", label: "Sencha steep" }]);
+  const nameOf = (t, i) => (t.label.trim() ? t.label.trim() : `Countdown ${i + 1}`);
+
+  // AC-022: handles to the still-playing completion sounds, so dismissing
+  // or acknowledging the alert can cut them off immediately rather than
+  // just hiding the banner while the sound finishes on its own.
+  const activeSounds = React.useRef([]);
   const {
     timers,
     setTimers,
     toggle: toggleTimer,
     reset: resetTimer,
+    acknowledge: acknowledgeTimer,
   } = useCountdown(INITIAL_TIMERS, {
-    onFinish: (t) =>
-      setAlerts((a) => (a.some((x) => x.id === t.id) ? a : [...a, { id: t.id, label: t.label }])),
+    // AC-017: a running countdown reaching zero plays an in-page sound and
+    // is shown completed. AC-018: with several countdowns running, the
+    // alert names the one that finished, by its label or (unlabelled) by
+    // its position, rather than announcing completion anonymously.
+    onFinish: () => {
+      activeSounds.current.push(playCompletionSound());
+    },
   });
-  const watch = useStopwatch(212900);
-  const [laps, setLaps] = React.useState(INITIAL_LAPS);
+
+  // AC-022: a countdown is "alerting" once it has finished and its alert has
+  // not yet been dismissed or acknowledged; dismissing it stops the sound
+  // while the countdown itself keeps showing as completed.
+  const alertingTimers = timers.filter((t) => t.status === "done" && !t.acknowledged);
+  const dismissAlerts = () => {
+    activeSounds.current.forEach((stop) => stop());
+    activeSounds.current = [];
+    alertingTimers.forEach((t) => acknowledgeTimer(t.id));
+  };
+  const watch = useStopwatch(212900, 100, INITIAL_LAPS);
   const [presets, setPresets] = React.useState(INITIAL_PRESETS);
   const [form, setForm] = React.useState({ label: "", h: "0", m: "10", s: "0" });
   const [formError, setFormError] = React.useState("");
@@ -111,7 +170,6 @@ export default function Screen() {
   const [perm, setPerm] = React.useState("default");
   const seq = React.useRef(5);
 
-  const nameOf = (t, i) => (t.label.trim() ? t.label.trim() : `Countdown ${i + 1}`);
   const running = timers.filter((t) => t.status === "running");
   const nextUp = running.slice().sort((a, b) => a.remaining - b.remaining)[0];
   const nextIndex = nextUp ? timers.findIndex((t) => t.id === nextUp.id) : -1;
@@ -222,12 +280,6 @@ export default function Screen() {
     setNotice(`${p.name} is set up and ready to start.`);
   };
 
-  const lap = () =>
-    setLaps((l) => [
-      { n: l.length + 1, split: watch.ms - (l[0] ? l[0].total : 0), total: watch.ms },
-      ...l,
-    ]);
-
   const btn =
     "tw-f inline-flex items-center justify-center gap-[6px] min-h-[44px] px-[12px] text-[13px] font-medium transition-colors duration-200";
   const primaryBtn = { background: ink, color: paper, borderRadius: 3, border: `1px solid ${ink}` };
@@ -300,7 +352,7 @@ export default function Screen() {
           </div>
         </header>
 
-        {alerts.length > 0 && (
+        {alertingTimers.length > 0 && (
           <div
             role="alert"
             className="tw-in mt-[16px] flex flex-wrap items-center justify-between gap-[12px] px-[16px] py-[12px]"
@@ -309,14 +361,21 @@ export default function Screen() {
             <div className="flex items-start gap-[10px]">
               <Bell className="tw-pulse mt-[2px] h-4 w-4 shrink-0" aria-hidden="true" />
               <p className="text-[15px]">
-                {alerts.map((a) => a.label || "A countdown").join(", ")} reached 00:00:00. Sound is
-                playing.
+                {alertingTimers
+                  .map((t) =>
+                    nameOf(
+                      t,
+                      timers.findIndex((x) => x.id === t.id),
+                    ),
+                  )
+                  .join(", ")}{" "}
+                reached 00:00:00. Sound is playing.
               </p>
             </div>
             <Button
               className={btn}
               style={{ background: paper, color: accent, borderRadius: 3, border: "none" }}
-              onClick={() => setAlerts([])}
+              onClick={dismissAlerts}
             >
               <Check className="h-4 w-4" aria-hidden="true" /> Stop sound and dismiss
             </Button>
@@ -541,7 +600,6 @@ export default function Screen() {
                             style={primaryBtn}
                             onClick={() => {
                               setTimers((ts) => ts.filter((x) => x.id !== t.id));
-                              setAlerts((a) => a.filter((x) => x.id !== t.id));
                               setConfirm(null);
                             }}
                           >
@@ -565,14 +623,7 @@ export default function Screen() {
                                 ? "Resume"
                                 : "Start"}
                           </Button>
-                          <Button
-                            className={btn}
-                            style={quietBtn}
-                            onClick={() => {
-                              resetTimer(t.id);
-                              setAlerts((a) => a.filter((x) => x.id !== t.id));
-                            }}
-                          >
+                          <Button className={btn} style={quietBtn} onClick={() => resetTimer(t.id)}>
                             Reset
                           </Button>
                           <Button
@@ -615,18 +666,15 @@ export default function Screen() {
                     className={btn}
                     style={watch.running ? primaryBtn : quietBtn}
                     disabled={!watch.running}
-                    onClick={lap}
+                    onClick={() => watch.lap()}
                   >
                     Lap
                   </Button>
                   <Button
                     className={btn}
                     style={quietBtn}
-                    disabled={watch.ms === 0 && laps.length === 0}
-                    onClick={() => {
-                      watch.reset();
-                      setLaps([]);
-                    }}
+                    disabled={watch.ms === 0 && watch.laps.length === 0}
+                    onClick={() => watch.reset()}
                   >
                     Reset
                   </Button>
@@ -634,7 +682,7 @@ export default function Screen() {
                 <div className="my-[16px]">
                   <Separator />
                 </div>
-                {laps.length === 0 ? (
+                {watch.laps.length === 0 ? (
                   <p className="text-[13px]" style={{ color: muted }}>
                     No laps yet. Press Lap while the stopwatch runs and each split lands here.
                   </p>
@@ -648,7 +696,7 @@ export default function Screen() {
                       </TR>
                     </THead>
                     <TBody>
-                      {laps.slice(0, 6).map((l) => (
+                      {watch.laps.map((l) => (
                         <TR key={l.n} className="tw-in">
                           <TD className="tw-num">{pad(l.n)}</TD>
                           <TD className="tw-num text-right">{fmtWatch(l.split)}</TD>

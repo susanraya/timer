@@ -21,6 +21,12 @@ export interface CountdownTimer {
   remaining: number;
   status: CountdownStatus;
   notify?: boolean;
+  /** AC-017: true once this countdown's remaining time has reached zero. */
+  completed?: boolean;
+  /** AC-022: true once a finished countdown's completion alert has been
+   * dismissed or acknowledged; its sound is silenced but it still shows
+   * completed. Cleared again once the countdown is reset. */
+  acknowledged?: boolean;
 }
 
 export interface UseCountdownOptions {
@@ -43,6 +49,9 @@ export interface UseCountdownResult {
   toggle: (id: string) => void;
   /** AC-011: returns the countdown to its configured duration, stopped. */
   reset: (id: string) => void;
+  /** AC-022: dismisses/acknowledges a finished countdown's completion alert,
+   * silencing its sound while it remains shown as completed. */
+  acknowledge: (id: string) => void;
   add: (timer: CountdownTimer) => void;
   remove: (id: string) => void;
 }
@@ -76,7 +85,7 @@ export function useCountdown(
           changed = true;
           const remaining = Math.max(0, t.remaining - elapsed);
           return remaining === 0
-            ? { ...t, remaining: 0, status: "done" as const }
+            ? { ...t, remaining: 0, status: "done" as const, completed: true }
             : { ...t, remaining };
         });
         return changed ? next : prev;
@@ -118,8 +127,19 @@ export function useCountdown(
 
   const reset = React.useCallback((id: string) => {
     setTimers((ts) =>
-      ts.map((t) => (t.id === id ? { ...t, remaining: t.total, status: "ready" } : t)),
+      ts.map((t) =>
+        t.id === id
+          ? { ...t, remaining: t.total, status: "ready", completed: false, acknowledged: false }
+          : t,
+      ),
     );
+  }, []);
+
+  // AC-022: dismissing/acknowledging a finished countdown's alert only
+  // silences its sound; it does not touch status, remaining or completed,
+  // so the countdown keeps showing as completed.
+  const acknowledge = React.useCallback((id: string) => {
+    setTimers((ts) => ts.map((t) => (t.id === id ? { ...t, acknowledged: true } : t)));
   }, []);
 
   const add = React.useCallback((timer: CountdownTimer) => {
@@ -130,5 +150,5 @@ export function useCountdown(
     setTimers((ts) => ts.filter((t) => t.id !== id));
   }, []);
 
-  return { timers, setTimers, start, pause, resume, toggle, reset, add, remove };
+  return { timers, setTimers, start, pause, resume, toggle, reset, acknowledge, add, remove };
 }

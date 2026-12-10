@@ -7,10 +7,21 @@ import * as React from "react";
 // elapsed time by the real time since the previous tick (not a fixed step),
 // which keeps it accurate independently of countdowns running alongside it.
 
+/** AC-027, AC-028: a single recorded lap. `split` is the time since the
+ * previous lap (or since start, for the first lap); `total` is the elapsed
+ * time at the moment the lap was recorded. */
+export interface StopwatchLap {
+  n: number;
+  split: number;
+  total: number;
+}
+
 export interface UseStopwatchResult {
   /** Elapsed time, in milliseconds. */
   ms: number;
   running: boolean;
+  /** AC-027, AC-028: laps recorded so far, in the order they were recorded. */
+  laps: StopwatchLap[];
   /** AC-023: starts a stopped stopwatch counting up from zero. */
   start: () => void;
   /** AC-024: pauses a running stopwatch; its elapsed time holds. */
@@ -19,14 +30,28 @@ export interface UseStopwatchResult {
   resume: () => void;
   /** Flips between running and paused/stopped. */
   toggle: () => void;
-  /** AC-026: returns the elapsed time to zero and stops the stopwatch. */
+  /** AC-027: while running, captures the current elapsed time as a new lap,
+   * appended after the ones already recorded, without affecting the count. */
+  lap: () => void;
+  /** AC-026, AC-029: returns the elapsed time to zero, stops the stopwatch,
+   * and clears any recorded laps. */
   reset: () => void;
 }
 
-export function useStopwatch(initialMs = 0, tickMs = 100): UseStopwatchResult {
+export function useStopwatch(
+  initialMs = 0,
+  tickMs = 100,
+  initialLaps: StopwatchLap[] = [],
+): UseStopwatchResult {
   const [state, setState] = React.useState({ ms: initialMs, running: false });
+  const [laps, setLaps] = React.useState<StopwatchLap[]>(initialLaps);
 
   const lastTickRef = React.useRef(Date.now());
+  // Mirrors `state` so `lap` can read the current elapsed time and running
+  // flag without depending on them (and so without being recreated every
+  // tick).
+  const stateRef = React.useRef(state);
+  stateRef.current = state;
 
   React.useEffect(() => {
     const id = setInterval(() => {
@@ -62,10 +87,24 @@ export function useStopwatch(initialMs = 0, tickMs = 100): UseStopwatchResult {
     setState((prev) => ({ ...prev, running: !prev.running }));
   }, []);
 
+  // AC-027: only captures a lap while the stopwatch is running; the elapsed
+  // time keeps counting up uninterrupted.
+  const lap = React.useCallback(() => {
+    const current = stateRef.current;
+    if (!current.running) return;
+    setLaps((ls) => {
+      const previousTotal = ls.length ? ls[ls.length - 1].total : 0;
+      return [...ls, { n: ls.length + 1, split: current.ms - previousTotal, total: current.ms }];
+    });
+  }, []);
+
+  // AC-029: resetting the stopwatch clears the elapsed time and the
+  // recorded laps together.
   const reset = React.useCallback(() => {
     lastTickRef.current = Date.now();
     setState({ ms: 0, running: false });
+    setLaps([]);
   }, []);
 
-  return { ms: state.ms, running: state.running, start, pause, resume, toggle, reset };
+  return { ms: state.ms, running: state.running, laps, start, pause, resume, toggle, lap, reset };
 }
