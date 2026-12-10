@@ -8,6 +8,11 @@ import { brand } from "@/lib/brand";
 import { useCountdown } from "@/hooks/useCountdown";
 import { useBrowserNotification } from "@/hooks/useBrowserNotification";
 import { useStopwatch } from "@/lib/useStopwatch";
+import {
+  deletePreset as deletePresetFromStorage,
+  listPresets,
+  savePreset as savePresetToStorage,
+} from "@/lib/timerPresets";
 
 const {
   Button,
@@ -52,14 +57,6 @@ const INITIAL_TIMERS = [
   },
   { id: "t3", label: "Sencha steep", total: 80000, remaining: 0, status: "done", notify: false },
   { id: "t4", label: "", total: 600000, remaining: 600000, status: "ready", notify: false },
-];
-
-const INITIAL_PRESETS = [
-  { id: "p1", name: "Pomodoro focus", seconds: 1500 },
-  { id: "p2", name: "Espresso shot", seconds: 27 },
-  { id: "p3", name: "Pour-over bloom", seconds: 45 },
-  { id: "p4", name: "Dough proof", seconds: 5400 },
-  { id: "p5", name: "Sencha steep", seconds: 80 },
 ];
 
 // AC-028: seeded in the order they were recorded (lap 1 first).
@@ -175,7 +172,9 @@ export default function Screen() {
     alertingTimers.forEach((t) => acknowledgeTimer(t.id));
   };
   const watch = useStopwatch(212900, 100, INITIAL_LAPS);
-  const [presets, setPresets] = React.useState(INITIAL_PRESETS);
+  // AC-031, AC-033, NFR-005: presets are read from, and written straight
+  // back to, this browser's own storage -- never sent anywhere else.
+  const [presets, setPresets] = React.useState(() => listPresets());
   const [form, setForm] = React.useState({ label: "", h: "0", m: "10", s: "0" });
   const [formError, setFormError] = React.useState("");
   const [notice, setNotice] = React.useState("");
@@ -252,26 +251,24 @@ export default function Screen() {
     );
   };
 
-  const savePreset = () => {
+  // AC-031, NFR-005: saves the currently configured duration as a preset
+  // in this browser's own storage, and shows it in the preset list.
+  const addPreset = () => {
     const { total, error } = parseForm();
     if (error) {
       setFormError(error);
       setNotice("");
       return;
     }
-    setPresets((p) => [
-      {
-        id: "p" + ++seq.current,
-        name: form.label.trim() || fmtClock(total * 1000),
-        seconds: total,
-      },
-      ...p,
-    ]);
+    const saved = savePresetToStorage(form.label.trim() || fmtClock(total * 1000), total);
+    setPresets((p) => [saved, ...p]);
     normaliseInto(total);
     setFormError("");
     setNotice("Preset saved in this browser.");
   };
 
+  // AC-032: selecting a saved preset sets up a ready-to-start countdown
+  // with that preset's duration, and fills the duration fields with it too.
   const applyPreset = (p) => {
     setForm({
       label: p.name,
@@ -540,7 +537,7 @@ export default function Screen() {
                     >
                       <Plus className="h-4 w-4" aria-hidden="true" /> Add countdown
                     </Button>
-                    <Button type="button" className={btn} style={quietBtn} onClick={savePreset}>
+                    <Button type="button" className={btn} style={quietBtn} onClick={addPreset}>
                       Save as preset
                     </Button>
                   </div>
@@ -756,6 +753,7 @@ export default function Screen() {
                               className={btn}
                               style={primaryBtn}
                               onClick={() => {
+                                deletePresetFromStorage(p.id);
                                 setPresets((ps) => ps.filter((x) => x.id !== p.id));
                                 setConfirm(null);
                               }}
@@ -795,9 +793,6 @@ export default function Screen() {
                     ))}
                   </ul>
                 )}
-                <p className="mt-[12px] text-[11px]" style={{ color: muted }}>
-                  Last saved to this browser at 09:41 today.
-                </p>
               </CardContent>
             </Card>
           </div>
