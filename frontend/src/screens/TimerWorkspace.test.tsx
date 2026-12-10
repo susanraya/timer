@@ -430,6 +430,104 @@ describe("TimerWorkspace countdown labels", () => {
   });
 });
 
+describe("TimerWorkspace completion alerts", () => {
+  let oscillators: { start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }[];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    oscillators = [];
+    class FakeAudioContext {
+      currentTime = 0;
+      destination = {};
+      createGain() {
+        return {
+          gain: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+          connect: vi.fn(),
+        };
+      }
+      createOscillator() {
+        const osc = { frequency: { value: 0 }, connect: vi.fn(), start: vi.fn(), stop: vi.fn() };
+        oscillators.push(osc);
+        return osc;
+      }
+    }
+    vi.stubGlobal("AudioContext", FakeAudioContext);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const addCountdown = (seconds: number, label = "") => {
+    fireEvent.change(screen.getByLabelText("Label (optional)"), { target: { value: label } });
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: String(seconds) } });
+    fireEvent.click(screen.getByRole("button", { name: /add countdown/i }));
+  };
+
+  it("[AC-017] plays an in-page sound and shows the countdown as completed once its remaining time reaches zero", () => {
+    const { container } = render(<Screen />);
+    addCountdown(1, "Egg timer");
+
+    const list = container.querySelector(
+      "ul.mt-\\[12px\\].grid.gap-\\[12px\\].sm\\:grid-cols-2",
+    ) as HTMLElement;
+    const card = within(list).getByText("Egg timer").closest("li") as HTMLElement;
+
+    fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+    act(() => vi.advanceTimersByTime(1200));
+
+    expect(within(card).getByText("Finished")).toBeInTheDocument();
+    expect(oscillators.length).toBeGreaterThan(0);
+    expect(oscillators[0].start).toHaveBeenCalled();
+  });
+
+  it("[AC-018] identifies which countdown finished, by label, when several are running", () => {
+    const { container } = render(<Screen />);
+    addCountdown(1, "Espresso shot");
+    addCountdown(9, "Pour-over bloom");
+
+    const list = container.querySelector(
+      "ul.mt-\\[12px\\].grid.gap-\\[12px\\].sm\\:grid-cols-2",
+    ) as HTMLElement;
+    const short = within(list).getByText("Espresso shot").closest("li") as HTMLElement;
+    const long = within(list).getByText("Pour-over bloom").closest("li") as HTMLElement;
+
+    fireEvent.click(within(short).getByRole("button", { name: "Start" }));
+    fireEvent.click(within(long).getByRole("button", { name: "Start" }));
+    act(() => vi.advanceTimersByTime(1200));
+
+    const alert = screen.getByRole("alert");
+    expect(
+      within(alert).getByText(/Espresso shot reached 00:00:00\. Sound is playing\./),
+    ).toBeInTheDocument();
+    expect(within(long).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+  });
+
+  it("[AC-018] identifies an unlabelled countdown that finished by its position, when several are running", () => {
+    const { container } = render(<Screen />);
+    addCountdown(1, "");
+    addCountdown(9, "Pour-over bloom");
+
+    const list = container.querySelector(
+      "ul.mt-\\[12px\\].grid.gap-\\[12px\\].sm\\:grid-cols-2",
+    ) as HTMLElement;
+    const unlabeled = within(list).getByText("Countdown 5").closest("li") as HTMLElement;
+    const long = within(list).getByText("Pour-over bloom").closest("li") as HTMLElement;
+
+    fireEvent.click(within(unlabeled).getByRole("button", { name: "Start" }));
+    fireEvent.click(within(long).getByRole("button", { name: "Start" }));
+    act(() => vi.advanceTimersByTime(1200));
+
+    const alert = screen.getByRole("alert");
+    expect(
+      within(alert).getByText(/Countdown 5 reached 00:00:00\. Sound is playing\./),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("TimerWorkspace stopwatch controls", () => {
   beforeEach(() => {
     vi.useFakeTimers();

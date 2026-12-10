@@ -225,4 +225,61 @@ describe("useCountdown", () => {
     expect(onFinish).toHaveBeenCalledTimes(1);
     expect(onFinish).toHaveBeenCalledWith(expect.objectContaining({ id: "c1", status: "done" }));
   });
+
+  it("[AC-017] exposes a completed flag, false while running and true once remaining time reaches zero", () => {
+    const { result } = renderHook(() =>
+      useCountdown([makeTimer({ total: 1000, remaining: 1000 })]),
+    );
+
+    expect(result.current.timers[0].completed).not.toBe(true);
+
+    act(() => result.current.start("c1"));
+    act(() => vi.advanceTimersByTime(500));
+    expect(result.current.timers[0].completed).not.toBe(true);
+
+    act(() => vi.advanceTimersByTime(700));
+    expect(result.current.timers[0].status).toBe("done");
+    expect(result.current.timers[0].completed).toBe(true);
+  });
+
+  it("[AC-017] clears the completed flag once a finished countdown is reset", () => {
+    const { result } = renderHook(() =>
+      useCountdown([makeTimer({ total: 1000, remaining: 1000 })]),
+    );
+
+    act(() => result.current.start("c1"));
+    act(() => vi.advanceTimersByTime(1200));
+    expect(result.current.timers[0].completed).toBe(true);
+
+    act(() => result.current.reset("c1"));
+    expect(result.current.timers[0].completed).not.toBe(true);
+    expect(result.current.timers[0].status).toBe("ready");
+  });
+
+  it("[AC-018] identifies the finished countdown, among several running at once, by the timer passed to onFinish", () => {
+    const onFinish = vi.fn();
+    const { result } = renderHook(() =>
+      useCountdown(
+        [
+          makeTimer({ id: "c1", label: "Espresso shot", total: 1000, remaining: 1000 }),
+          makeTimer({ id: "c2", label: "Dough proof", total: 9000, remaining: 9000 }),
+        ],
+        { onFinish },
+      ),
+    );
+
+    act(() => {
+      result.current.start("c1");
+      result.current.start("c2");
+    });
+    act(() => vi.advanceTimersByTime(1200));
+
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(onFinish).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "c1", label: "Espresso shot", status: "done" }),
+    );
+    const c2 = result.current.timers.find((t) => t.id === "c2")!;
+    expect(c2.status).toBe("running");
+    expect(c2.completed).not.toBe(true);
+  });
 });

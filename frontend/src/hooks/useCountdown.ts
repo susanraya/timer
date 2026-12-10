@@ -21,6 +21,8 @@ export interface CountdownTimer {
   remaining: number;
   status: CountdownStatus;
   notify?: boolean;
+  /** AC-017: true once this countdown's remaining time has reached zero. */
+  completed?: boolean;
 }
 
 export interface UseCountdownOptions {
@@ -76,7 +78,7 @@ export function useCountdown(
           changed = true;
           const remaining = Math.max(0, t.remaining - elapsed);
           return remaining === 0
-            ? { ...t, remaining: 0, status: "done" as const }
+            ? { ...t, remaining: 0, status: "done" as const, completed: true }
             : { ...t, remaining };
         });
         return changed ? next : prev;
@@ -118,7 +120,9 @@ export function useCountdown(
 
   const reset = React.useCallback((id: string) => {
     setTimers((ts) =>
-      ts.map((t) => (t.id === id ? { ...t, remaining: t.total, status: "ready" } : t)),
+      ts.map((t) =>
+        t.id === id ? { ...t, remaining: t.total, status: "ready", completed: false } : t,
+      ),
     );
   }, []);
 

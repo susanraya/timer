@@ -77,6 +77,31 @@ const fmtWatch = (ms) => {
   return `${pad(v / 60000)}:${pad((v % 60000) / 1000)}.${pad((v % 1000) / 10)}`;
 };
 
+// AC-017: a short in-page beep, played once a countdown reaches zero. Built
+// from the Web Audio API rather than an <audio> file so nothing needs to be
+// fetched; wrapped in try/catch because some test environments (and some
+// browsers, before a user gesture) have no AudioContext at all -- the
+// visible completed state still shows even when the sound cannot play.
+function playCompletionSound() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.value = 880;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.4);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.4);
+  } catch {
+    // No audio available here; the visible completed state is enough.
+  }
+}
+
 export default function Screen() {
   const ink = brand.primaryColor;
   const accent = brand.accentColor;
@@ -91,6 +116,8 @@ export default function Screen() {
     boxShadow: "none",
   };
 
+  const nameOf = (t, i) => (t.label.trim() ? t.label.trim() : `Countdown ${i + 1}`);
+
   const [alerts, setAlerts] = React.useState([{ id: "t3", label: "Sencha steep" }]);
   const {
     timers,
@@ -98,8 +125,16 @@ export default function Screen() {
     toggle: toggleTimer,
     reset: resetTimer,
   } = useCountdown(INITIAL_TIMERS, {
-    onFinish: (t) =>
-      setAlerts((a) => (a.some((x) => x.id === t.id) ? a : [...a, { id: t.id, label: t.label }])),
+    // AC-017: a running countdown reaching zero plays an in-page sound and
+    // is shown completed. AC-018: with several countdowns running, the
+    // alert names the one that finished, by its label or (unlabelled) by
+    // its position, rather than announcing completion anonymously.
+    onFinish: (t) => {
+      const idx = timers.findIndex((x) => x.id === t.id);
+      const label = nameOf(t, idx === -1 ? 0 : idx);
+      setAlerts((a) => (a.some((x) => x.id === t.id) ? a : [...a, { id: t.id, label }]));
+      playCompletionSound();
+    },
   });
   const watch = useStopwatch(212900);
   const [laps, setLaps] = React.useState(INITIAL_LAPS);
@@ -111,7 +146,6 @@ export default function Screen() {
   const [perm, setPerm] = React.useState("default");
   const seq = React.useRef(5);
 
-  const nameOf = (t, i) => (t.label.trim() ? t.label.trim() : `Countdown ${i + 1}`);
   const running = timers.filter((t) => t.status === "running");
   const nextUp = running.slice().sort((a, b) => a.remaining - b.remaining)[0];
   const nextIndex = nextUp ? timers.findIndex((t) => t.id === nextUp.id) : -1;
@@ -309,8 +343,7 @@ export default function Screen() {
             <div className="flex items-start gap-[10px]">
               <Bell className="tw-pulse mt-[2px] h-4 w-4 shrink-0" aria-hidden="true" />
               <p className="text-[15px]">
-                {alerts.map((a) => a.label || "A countdown").join(", ")} reached 00:00:00. Sound is
-                playing.
+                {alerts.map((a) => a.label).join(", ")} reached 00:00:00. Sound is playing.
               </p>
             </div>
             <Button
