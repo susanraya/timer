@@ -636,6 +636,76 @@ describe("TimerWorkspace stopwatch controls", () => {
   });
 });
 
+describe("TimerWorkspace concurrent stopwatch and countdowns", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const stopwatchCard = () =>
+    screen.getByRole("heading", { name: "Stopwatch" }).closest("div")!.parentElement as HTMLElement;
+
+  const stopwatchValue = (card: HTMLElement) =>
+    within(card).getByText(/^\d\d:\d\d\.\d\d$/).textContent;
+
+  it("[AC-030] runs the stopwatch and running countdowns independently once the stopwatch is started", () => {
+    const { container } = render(<Screen />);
+    const card = stopwatchCard();
+    const list = container.querySelector(
+      "ul.mt-\\[12px\\].grid.gap-\\[12px\\].sm\\:grid-cols-2",
+    ) as HTMLElement;
+    const running1 = within(list).getByText("Dough proof").closest("li") as HTMLElement;
+    const running2 = within(list).getByText("Pomodoro focus").closest("li") as HTMLElement;
+    fireEvent.click(within(running2).getByRole("button", { name: "Resume" }));
+
+    // Stopwatch starts from zero and stopped; starting it must not disturb
+    // either already-running countdown.
+    fireEvent.click(within(card).getByRole("button", { name: "Reset" }));
+    const countdown1Before = within(running1).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+    const countdown2Before = within(running2).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+
+    fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+    act(() => vi.advanceTimersByTime(2000));
+
+    expect(stopwatchValue(card)).not.toBe("00:00.00");
+    expect(within(running1).getByText(/^\d\d:\d\d:\d\d$/).textContent).not.toBe(countdown1Before);
+    expect(within(running2).getByText(/^\d\d:\d\d:\d\d$/).textContent).not.toBe(countdown2Before);
+    expect(within(running1).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+    expect(within(running2).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+
+    // Pausing one countdown while the stopwatch and the other countdown keep
+    // going must leave the stopwatch and that other countdown unaffected.
+    fireEvent.click(within(running1).getByRole("button", { name: "Pause" }));
+    const stopwatchAfterPause = stopwatchValue(card);
+    const countdown1Held = within(running1).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+    const countdown2AfterPause = within(running2).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+
+    act(() => vi.advanceTimersByTime(2000));
+
+    expect(within(running1).getByText(/^\d\d:\d\d:\d\d$/).textContent).toBe(countdown1Held);
+    expect(stopwatchValue(card)).not.toBe(stopwatchAfterPause);
+    expect(within(running2).getByText(/^\d\d:\d\d:\d\d$/).textContent).not.toBe(
+      countdown2AfterPause,
+    );
+
+    // Resetting the stopwatch while countdowns keep running must leave them
+    // unaffected.
+    fireEvent.click(within(card).getByRole("button", { name: "Pause" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Reset" }));
+    const countdown2BeforeStopwatchReset =
+      within(running2).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+
+    expect(stopwatchValue(card)).toBe("00:00.00");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(within(running2).getByText(/^\d\d:\d\d:\d\d$/).textContent).not.toBe(
+      countdown2BeforeStopwatchReset,
+    );
+  });
+});
+
 describe("TimerWorkspace stopwatch laps", () => {
   beforeEach(() => {
     vi.useFakeTimers();
