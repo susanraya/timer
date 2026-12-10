@@ -5,6 +5,7 @@ import React from "react";
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
+import { useCountdown } from "@/hooks/useCountdown";
 
 const {
   Button,
@@ -89,10 +90,18 @@ export default function Screen() {
     boxShadow: "none",
   };
 
-  const [timers, setTimers] = React.useState(INITIAL_TIMERS);
+  const [alerts, setAlerts] = React.useState([{ id: "t3", label: "Sencha steep" }]);
+  const {
+    timers,
+    setTimers,
+    toggle: toggleTimer,
+    reset: resetTimer,
+  } = useCountdown(INITIAL_TIMERS, {
+    onFinish: (t) =>
+      setAlerts((a) => (a.some((x) => x.id === t.id) ? a : [...a, { id: t.id, label: t.label }])),
+  });
   const [watch, setWatch] = React.useState({ ms: 212900, running: false });
   const [laps, setLaps] = React.useState(INITIAL_LAPS);
-  const [alerts, setAlerts] = React.useState([{ id: "t3", label: "Sencha steep" }]);
   const [presets, setPresets] = React.useState(INITIAL_PRESETS);
   const [form, setForm] = React.useState({ label: "", h: "0", m: "10", s: "0" });
   const [formError, setFormError] = React.useState("");
@@ -101,30 +110,11 @@ export default function Screen() {
   const [perm, setPerm] = React.useState("default");
   const seq = React.useRef(5);
 
-  const timersRef = React.useRef(timers);
-  timersRef.current = timers;
   const watchRef = React.useRef(watch);
   watchRef.current = watch;
 
   React.useEffect(() => {
     const id = setInterval(() => {
-      const list = timersRef.current;
-      const finished = [];
-      let changed = false;
-      const next = list.map((t) => {
-        if (t.status !== "running") return t;
-        changed = true;
-        const r = Math.max(0, t.remaining - 100);
-        if (r === 0) {
-          finished.push({ id: t.id, label: t.label });
-          return { ...t, remaining: 0, status: "done" };
-        }
-        return { ...t, remaining: r };
-      });
-      if (changed) setTimers(next);
-      if (finished.length) {
-        setAlerts((a) => [...a, ...finished.filter((f) => !a.some((x) => x.id === f.id))]);
-      }
       const w = watchRef.current;
       if (w.running) setWatch({ ...w, ms: w.ms + 100 });
     }, 100);
@@ -135,13 +125,6 @@ export default function Screen() {
   const running = timers.filter((t) => t.status === "running");
   const nextUp = running.slice().sort((a, b) => a.remaining - b.remaining)[0];
   const nextIndex = nextUp ? timers.findIndex((t) => t.id === nextUp.id) : -1;
-
-  const setTimer = (id, patch) =>
-    setTimers((ts) =>
-      ts.map((t) =>
-        t.id === id ? { ...t, ...(typeof patch === "function" ? patch(t) : patch) } : t,
-      ),
-    );
 
   const parseForm = () => {
     const h = Number(form.h || 0),
@@ -584,11 +567,7 @@ export default function Screen() {
                             className={btn}
                             style={t.status === "running" ? quietBtn : primaryBtn}
                             disabled={t.status === "done"}
-                            onClick={() =>
-                              setTimer(t.id, (x) => ({
-                                status: x.status === "running" ? "paused" : "running",
-                              }))
-                            }
+                            onClick={() => toggleTimer(t.id)}
                           >
                             {t.status === "running"
                               ? "Pause"
@@ -600,7 +579,7 @@ export default function Screen() {
                             className={btn}
                             style={quietBtn}
                             onClick={() => {
-                              setTimer(t.id, (x) => ({ remaining: x.total, status: "ready" }));
+                              resetTimer(t.id);
                               setAlerts((a) => a.filter((x) => x.id !== t.id));
                             }}
                           >

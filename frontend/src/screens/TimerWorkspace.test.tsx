@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Screen from "./TimerWorkspace";
 
@@ -175,5 +175,112 @@ describe("TimerWorkspace duration input", () => {
     const countBefore = screen.getByText(/your countdowns/i).textContent;
     fireEvent.click(addButton);
     expect(screen.getByText(/your countdowns/i).textContent).toBe(countBefore);
+  });
+});
+
+describe("TimerWorkspace countdown controls", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const readyCard = () => screen.getByText("Countdown 4").closest("li") as HTMLElement;
+
+  const countdownCard = (container: HTMLElement, label: string) => {
+    const list = container.querySelector(
+      "ul.mt-\\[12px\\].grid.gap-\\[12px\\].sm\\:grid-cols-2",
+    ) as HTMLElement;
+    return within(list).getByText(label).closest("li") as HTMLElement;
+  };
+
+  it("[AC-008] decreases the remaining time once per second once a ready countdown is started", () => {
+    render(<Screen />);
+    const card = readyCard();
+    const startBtn = within(card).getByRole("button", { name: "Start" });
+
+    fireEvent.click(startBtn);
+    expect(within(card).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+
+    const before = within(card).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+    act(() => vi.advanceTimersByTime(1000));
+    const after = within(card).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+    expect(after).not.toBe(before);
+  });
+
+  it("[AC-009] holds the remaining time once a running countdown is paused", () => {
+    render(<Screen />);
+    const card = readyCard();
+
+    fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+    act(() => vi.advanceTimersByTime(2000));
+    fireEvent.click(within(card).getByRole("button", { name: "Pause" }));
+
+    const held = within(card).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+    act(() => vi.advanceTimersByTime(3000));
+    expect(within(card).getByText(/^\d\d:\d\d:\d\d$/).textContent).toBe(held);
+    expect(within(card).getByRole("button", { name: "Resume" })).toBeInTheDocument();
+  });
+
+  it("[AC-010] continues decreasing from where it was paused once resumed", () => {
+    render(<Screen />);
+    const card = readyCard();
+
+    fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+    act(() => vi.advanceTimersByTime(2000));
+    fireEvent.click(within(card).getByRole("button", { name: "Pause" }));
+    const held = within(card).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+
+    fireEvent.click(within(card).getByRole("button", { name: "Resume" }));
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(within(card).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+    expect(within(card).getByText(/^\d\d:\d\d:\d\d$/).textContent).not.toBe(held);
+  });
+
+  it("[AC-011] returns a running countdown to its configured duration and stops it once reset", () => {
+    render(<Screen />);
+    const card = readyCard();
+    const configured = within(card).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+
+    fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+    act(() => vi.advanceTimersByTime(2000));
+    fireEvent.click(within(card).getByRole("button", { name: "Reset" }));
+
+    expect(within(card).getByText(/^\d\d:\d\d:\d\d$/).textContent).toBe(configured);
+    expect(within(card).getByRole("button", { name: "Start" })).toBeInTheDocument();
+  });
+
+  it("[AC-011] returns a paused countdown to its configured duration and stops it once reset", () => {
+    render(<Screen />);
+    const card = readyCard();
+    const configured = within(card).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+
+    fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+    act(() => vi.advanceTimersByTime(2000));
+    fireEvent.click(within(card).getByRole("button", { name: "Pause" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Reset" }));
+
+    expect(within(card).getByText(/^\d\d:\d\d:\d\d$/).textContent).toBe(configured);
+    expect(within(card).getByRole("button", { name: "Start" })).toBeInTheDocument();
+  });
+
+  it("[NFR-003] keeps two running countdowns independent: pausing one leaves the other decreasing", () => {
+    const { container } = render(<Screen />);
+    const paused = countdownCard(container, "Pomodoro focus");
+    const running = countdownCard(container, "Dough proof");
+
+    const runningBefore = within(running).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+    fireEvent.click(within(paused).getByRole("button", { name: "Resume" }));
+    act(() => vi.advanceTimersByTime(2000));
+    fireEvent.click(within(paused).getByRole("button", { name: "Pause" }));
+    const pausedHeld = within(paused).getByText(/^\d\d:\d\d:\d\d$/).textContent;
+
+    act(() => vi.advanceTimersByTime(2000));
+
+    expect(within(paused).getByText(/^\d\d:\d\d:\d\d$/).textContent).toBe(pausedHeld);
+    expect(within(running).getByText(/^\d\d:\d\d:\d\d$/).textContent).not.toBe(runningBefore);
   });
 });
