@@ -13,10 +13,12 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect
 
 from app import auth
 from app.database import DATABASE_URL, engine
+from app.routers import spa
 from app.seed import seed_from_env
 
 _ALEMBIC_INI = Path(__file__).resolve().parent.parent / "alembic.ini"
@@ -82,6 +84,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(auth.router)
+app.include_router(spa.router)
+
+# The compiled frontend's JS and CSS chunks (Vite's "assets" subfolder), served as
+# plain static files beside the SPA shell that spa.router's GET / returns. Mounted only
+# when a build is present, so a checkout with no `npm run build` yet still starts.
+_assets_dir = spa.static_dir() / "assets"
+if _assets_dir.is_dir():
+    app.mount("/assets", StaticFiles(directory=str(_assets_dir)), name="spa-assets")
 
 
 @app.get("/health")

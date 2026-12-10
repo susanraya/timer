@@ -1,20 +1,54 @@
 // @ts-nocheck -- generated from the approved design under its JS runtime contract; not hand-written TypeScript.
-/* eslint-disable @typescript-eslint/no-unused-vars */
+
 import React from "react";
 
 import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
+import { useCountdown } from "@/hooks/useCountdown";
+import { useStopwatch } from "@/lib/useStopwatch";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const { Button, Card, CardHeader, CardTitle, CardDescription, CardContent, Input, Label, Switch, Badge, Table, THead, TBody, TR, TH, TD, Separator, Empty } = UI;
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const {
+  Button,
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  Input,
+  Label,
+  Switch,
+  Badge,
+  Table,
+  THead,
+  TBody,
+  TR,
+  TH,
+  TD,
+  Separator,
+  Empty,
+} = UI;
+
 const { Plus, Check, Bell, Clock, Trash, AlertCircle } = Icons;
 
 // Timer Workspace: countdowns, stopwatch with laps, local presets. All state is in-page.
 const INITIAL_TIMERS = [
-  { id: "t1", label: "Dough proof", total: 5400000, remaining: 4127000, status: "running", notify: true },
-  { id: "t2", label: "Pomodoro focus", total: 1500000, remaining: 742000, status: "paused", notify: true },
+  {
+    id: "t1",
+    label: "Dough proof",
+    total: 5400000,
+    remaining: 4127000,
+    status: "running",
+    notify: true,
+  },
+  {
+    id: "t2",
+    label: "Pomodoro focus",
+    total: 1500000,
+    remaining: 742000,
+    status: "paused",
+    notify: true,
+  },
   { id: "t3", label: "Sencha steep", total: 80000, remaining: 0, status: "done", notify: false },
   { id: "t4", label: "", total: 600000, remaining: 600000, status: "ready", notify: false },
 ];
@@ -50,12 +84,25 @@ export default function Screen() {
   const paper = brand.backgroundColor;
   const line = "rgba(16, 41, 45, 0.14)";
   const surface = "rgba(255, 255, 255, 0.70)";
-  const cardStyle = { background: surface, border: `1px solid ${line}`, borderRadius: 3, boxShadow: "none" };
+  const cardStyle = {
+    background: surface,
+    border: `1px solid ${line}`,
+    borderRadius: 3,
+    boxShadow: "none",
+  };
 
-  const [timers, setTimers] = React.useState(INITIAL_TIMERS);
-  const [watch, setWatch] = React.useState({ ms: 212900, running: false });
-  const [laps, setLaps] = React.useState(INITIAL_LAPS);
   const [alerts, setAlerts] = React.useState([{ id: "t3", label: "Sencha steep" }]);
+  const {
+    timers,
+    setTimers,
+    toggle: toggleTimer,
+    reset: resetTimer,
+  } = useCountdown(INITIAL_TIMERS, {
+    onFinish: (t) =>
+      setAlerts((a) => (a.some((x) => x.id === t.id) ? a : [...a, { id: t.id, label: t.label }])),
+  });
+  const watch = useStopwatch(212900);
+  const [laps, setLaps] = React.useState(INITIAL_LAPS);
   const [presets, setPresets] = React.useState(INITIAL_PRESETS);
   const [form, setForm] = React.useState({ label: "", h: "0", m: "10", s: "0" });
   const [formError, setFormError] = React.useState("");
@@ -64,89 +111,132 @@ export default function Screen() {
   const [perm, setPerm] = React.useState("default");
   const seq = React.useRef(5);
 
-  const timersRef = React.useRef(timers);
-  timersRef.current = timers;
-  const watchRef = React.useRef(watch);
-  watchRef.current = watch;
-
-  React.useEffect(() => {
-    const id = setInterval(() => {
-      const list = timersRef.current;
-      const finished = [];
-      let changed = false;
-      const next = list.map((t) => {
-        if (t.status !== "running") return t;
-        changed = true;
-        const r = Math.max(0, t.remaining - 100);
-        if (r === 0) {
-          finished.push({ id: t.id, label: t.label });
-          return { ...t, remaining: 0, status: "done" };
-        }
-        return { ...t, remaining: r };
-      });
-      if (changed) setTimers(next);
-      if (finished.length) {
-        setAlerts((a) => [...a, ...finished.filter((f) => !a.some((x) => x.id === f.id))]);
-      }
-      const w = watchRef.current;
-      if (w.running) setWatch({ ...w, ms: w.ms + 100 });
-    }, 100);
-    return () => clearInterval(id);
-  }, []);
-
   const nameOf = (t, i) => (t.label.trim() ? t.label.trim() : `Countdown ${i + 1}`);
   const running = timers.filter((t) => t.status === "running");
   const nextUp = running.slice().sort((a, b) => a.remaining - b.remaining)[0];
   const nextIndex = nextUp ? timers.findIndex((t) => t.id === nextUp.id) : -1;
 
-  const setTimer = (id, patch) =>
-    setTimers((ts) => ts.map((t) => (t.id === id ? { ...t, ...(typeof patch === "function" ? patch(t) : patch) } : t)));
-
   const parseForm = () => {
-    const h = Number(form.h || 0), m = Number(form.m || 0), s = Number(form.s || 0);
-    if ([h, m, s].some((v) => Number.isNaN(v))) return { error: "Use whole numbers for hours, minutes and seconds." };
-    if (h < 0 || m < 0 || s < 0) return { error: "Time cannot be negative. Use zero or more in each box." };
+    const h = Number(form.h || 0),
+      m = Number(form.m || 0),
+      s = Number(form.s || 0);
+    if ([h, m, s].some((v) => Number.isNaN(v)))
+      return { error: "Use whole numbers for hours, minutes and seconds." };
+    if (h < 0 || m < 0 || s < 0)
+      return { error: "Time cannot be negative. Use zero or more in each box." };
     const total = Math.floor(h) * 3600 + Math.floor(m) * 60 + Math.floor(s);
-    if (total <= 0) return { error: "Set a duration above zero before starting. Even 30 seconds will do." };
+    if (total <= 0)
+      return { error: "Set a duration above zero before starting. Even 30 seconds will do." };
     return { total };
   };
 
   const normaliseInto = (total) =>
-    setForm((f) => ({ ...f, h: String(Math.floor(total / 3600)), m: String(Math.floor((total % 3600) / 60)), s: String(total % 60) }));
+    setForm((f) => ({
+      ...f,
+      h: String(Math.floor(total / 3600)),
+      m: String(Math.floor((total % 3600) / 60)),
+      s: String(total % 60),
+    }));
+
+  // Live preview of the duration the three fields add up to: negative or
+  // non-numeric parts count as zero here (normalised for display), while
+  // values of 60+ in a single field simply roll into the total, which is
+  // what "the timer shows the total configured duration" means before the
+  // entry is ever confirmed with Add countdown.
+  const previewSeconds = (() => {
+    const h = Number(form.h || 0),
+      m = Number(form.m || 0),
+      s = Number(form.s || 0);
+    if ([h, m, s].some((v) => Number.isNaN(v))) return 0;
+    const clamp = (v) => Math.max(0, Math.floor(v));
+    return clamp(h) * 3600 + clamp(m) * 60 + clamp(s);
+  })();
 
   const addCountdown = (e) => {
     e.preventDefault();
     const { total, error } = parseForm();
-    if (error) { setFormError(error); setNotice(""); return; }
+    if (error) {
+      setFormError(error);
+      setNotice("");
+      return;
+    }
     const rolled = Number(form.m) >= 60 || Number(form.s) >= 60;
     const id = "t" + ++seq.current;
-    setTimers((ts) => [...ts, { id, label: form.label.trim(), total: total * 1000, remaining: total * 1000, status: "ready", notify: perm === "granted" }]);
+    setTimers((ts) => [
+      ...ts,
+      {
+        id,
+        label: form.label.trim(),
+        total: total * 1000,
+        remaining: total * 1000,
+        status: "ready",
+        notify: perm === "granted",
+      },
+    ]);
     normaliseInto(total);
     setFormError("");
-    setNotice(`${form.label.trim() || "Countdown"} added at ${fmtClock(total * 1000)}${rolled ? ", rolled up from your entry" : ""}.`);
+    setNotice(
+      `${form.label.trim() || "Countdown"} added at ${fmtClock(total * 1000)}${rolled ? ", rolled up from your entry" : ""}.`,
+    );
   };
 
   const savePreset = () => {
     const { total, error } = parseForm();
-    if (error) { setFormError(error); setNotice(""); return; }
-    setPresets((p) => [{ id: "p" + ++seq.current, name: form.label.trim() || fmtClock(total * 1000), seconds: total }, ...p]);
+    if (error) {
+      setFormError(error);
+      setNotice("");
+      return;
+    }
+    setPresets((p) => [
+      {
+        id: "p" + ++seq.current,
+        name: form.label.trim() || fmtClock(total * 1000),
+        seconds: total,
+      },
+      ...p,
+    ]);
     normaliseInto(total);
     setFormError("");
     setNotice("Preset saved in this browser.");
   };
 
-  const usePreset = (p) => {
-    setForm({ label: p.name, h: String(Math.floor(p.seconds / 3600)), m: String(Math.floor((p.seconds % 3600) / 60)), s: String(p.seconds % 60) });
-    setTimers((ts) => [...ts, { id: "t" + ++seq.current, label: p.name, total: p.seconds * 1000, remaining: p.seconds * 1000, status: "ready", notify: perm === "granted" }]);
+  const applyPreset = (p) => {
+    setForm({
+      label: p.name,
+      h: String(Math.floor(p.seconds / 3600)),
+      m: String(Math.floor((p.seconds % 3600) / 60)),
+      s: String(p.seconds % 60),
+    });
+    setTimers((ts) => [
+      ...ts,
+      {
+        id: "t" + ++seq.current,
+        label: p.name,
+        total: p.seconds * 1000,
+        remaining: p.seconds * 1000,
+        status: "ready",
+        notify: perm === "granted",
+      },
+    ]);
     setFormError("");
     setNotice(`${p.name} is set up and ready to start.`);
   };
 
-  const lap = () => setLaps((l) => [{ n: l.length + 1, split: watch.ms - (l[0] ? l[0].total : 0), total: watch.ms }, ...l]);
+  const lap = () =>
+    setLaps((l) => [
+      { n: l.length + 1, split: watch.ms - (l[0] ? l[0].total : 0), total: watch.ms },
+      ...l,
+    ]);
 
-  const btn = "tw-f inline-flex items-center justify-center gap-[6px] min-h-[44px] px-[12px] text-[13px] font-medium transition-colors duration-200";
+  const btn =
+    "tw-f inline-flex items-center justify-center gap-[6px] min-h-[44px] px-[12px] text-[13px] font-medium transition-colors duration-200";
   const primaryBtn = { background: ink, color: paper, borderRadius: 3, border: `1px solid ${ink}` };
-  const quietBtn = { background: "transparent", color: ink, borderRadius: 3, border: `1px solid ${line}` };
+  const quietBtn = {
+    background: "transparent",
+    color: ink,
+    borderRadius: 3,
+    border: `1px solid ${line}`,
+  };
   const statusTint = {
     running: { bg: "rgba(12, 47, 53, 0.10)", fg: accent },
     paused: { bg: "rgba(102, 114, 111, 0.16)", fg: ink },
@@ -156,7 +246,10 @@ export default function Screen() {
   const statusWord = { running: "Running", paused: "Paused", ready: "Ready", done: "Finished" };
 
   return (
-    <div className="min-h-screen w-full" style={{ background: paper, color: ink, fontFamily: brand.fontBody }}>
+    <div
+      className="min-h-screen w-full"
+      style={{ background: paper, color: ink, fontFamily: brand.fontBody }}
+    >
       <style>{`
         @keyframes tw-in { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
         @keyframes tw-pulse { 0%,100% { opacity: 1 } 50% { opacity: .3 } }
@@ -167,71 +260,135 @@ export default function Screen() {
         @media (prefers-reduced-motion: reduce) { .tw-in, .tw-pulse { animation: none } * { transition-duration: 1ms !important } }
       `}</style>
 
-      <div className="mx-auto w-full max-w-[1200px] px-[16px] py-[24px]">
+      <div className="mx-auto w-full max-w-[1200px] px-[16px] py-[24px] sm:px-[24px] xl:max-w-[1440px]">
         <header className="flex flex-wrap items-end justify-between gap-[16px]">
           <div>
-            <h1 className="text-[32px] font-semibold leading-tight">Timer workspace</h1>
+            <h1 className="text-[28px] font-semibold leading-tight sm:text-[32px]">
+              Timer workspace
+            </h1>
             <p className="mt-[6px] max-w-[62ch] text-[15px]" style={{ color: muted }}>
-              Run as many labelled countdowns as you need, with the stopwatch going alongside. No account, no sign-in.
+              Run as many labelled countdowns as you need, with the stopwatch going alongside. No
+              account, no sign-in.
             </p>
           </div>
-          <div className="flex items-center gap-[10px] px-[12px] py-[10px]" style={{ border: `1px solid ${line}`, borderRadius: 3 }}>
-            <div>
-              <Label htmlFor="notif" className="text-[13px] font-medium">Browser notifications</Label>
+          <div
+            className="flex w-full items-center gap-[10px] px-[12px] py-[10px] sm:w-auto"
+            style={{ border: `1px solid ${line}`, borderRadius: 3 }}
+          >
+            <div className="min-w-0 flex-1 sm:flex-initial">
+              <Label htmlFor="notif" className="text-[13px] font-medium">
+                Browser notifications
+              </Label>
               <p className="text-[11px]" style={{ color: muted }}>
-                {perm === "granted" ? "On. Alerts show even in a background tab." : perm === "denied" ? "Blocked by your browser. Sound still plays." : "Ask this browser for permission."}
+                {perm === "granted"
+                  ? "On. Alerts show even in a background tab."
+                  : perm === "denied"
+                    ? "Blocked by your browser. Sound still plays."
+                    : "Ask this browser for permission."}
               </p>
             </div>
-            <Switch checked={perm === "granted"} onChange={(v) => setPerm((typeof v === "boolean" ? v : !(perm === "granted")) ? "granted" : "default")} />
+            <span className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center">
+              <Switch
+                checked={perm === "granted"}
+                onChange={(v) =>
+                  setPerm(
+                    (typeof v === "boolean" ? v : !(perm === "granted")) ? "granted" : "default",
+                  )
+                }
+              />
+            </span>
           </div>
         </header>
 
         {alerts.length > 0 && (
-          <div role="alert" className="tw-in mt-[16px] flex flex-wrap items-center justify-between gap-[12px] px-[16px] py-[12px]"
-            style={{ background: accent, color: paper, borderRadius: 3 }}>
+          <div
+            role="alert"
+            className="tw-in mt-[16px] flex flex-wrap items-center justify-between gap-[12px] px-[16px] py-[12px]"
+            style={{ background: accent, color: paper, borderRadius: 3 }}
+          >
             <div className="flex items-start gap-[10px]">
               <Bell className="tw-pulse mt-[2px] h-4 w-4 shrink-0" aria-hidden="true" />
               <p className="text-[15px]">
-                {alerts.map((a) => a.label || "A countdown").join(", ")} reached 00:00:00. Sound is playing.
+                {alerts.map((a) => a.label || "A countdown").join(", ")} reached 00:00:00. Sound is
+                playing.
               </p>
             </div>
-            <Button className={btn} style={{ background: paper, color: accent, borderRadius: 3, border: "none" }} onClick={() => setAlerts([])}>
+            <Button
+              className={btn}
+              style={{ background: paper, color: accent, borderRadius: 3, border: "none" }}
+              onClick={() => setAlerts([])}
+            >
               <Check className="h-4 w-4" aria-hidden="true" /> Stop sound and dismiss
             </Button>
           </div>
         )}
 
-        <section aria-label="Finishing next" className="mt-[16px] grid gap-[24px] px-[24px] py-[24px] md:grid-cols-[1.4fr_1fr]"
-          style={{ background: ink, color: paper, borderRadius: 3, boxShadow: "rgba(255, 255, 255, 0.08) 0px 1px 0px 0px inset" }}>
+        <section
+          aria-label="Finishing next"
+          className="mt-[16px] grid gap-[24px] px-[24px] py-[24px] md:grid-cols-[1.4fr_1fr]"
+          style={{
+            background: ink,
+            color: paper,
+            borderRadius: 3,
+            boxShadow: "rgba(255, 255, 255, 0.08) 0px 1px 0px 0px inset",
+          }}
+        >
           <div>
-            <p className="text-[11px] uppercase tracking-[0.12em]" style={{ color: "rgba(245, 244, 238, 0.65)" }}>Finishing next</p>
+            <p
+              className="text-[11px] uppercase tracking-[0.12em]"
+              style={{ color: "rgba(245, 244, 238, 0.65)" }}
+            >
+              Finishing next
+            </p>
             {nextUp ? (
               <>
                 <p className="mt-[6px] text-[17px]">{nameOf(nextUp, nextIndex)}</p>
-                <p className="tw-num mt-[6px] text-[32px] font-semibold">{fmtClock(nextUp.remaining)}</p>
-                <div className="mt-[12px] h-[2px] w-full" style={{ background: "rgba(245, 244, 238, 0.22)" }}>
-                  <div className="h-full transition-[width] duration-200 ease-linear" style={{ width: `${(nextUp.remaining / nextUp.total) * 100}%`, background: paper }} />
+                <p className="tw-num mt-[6px] text-[32px] font-semibold">
+                  {fmtClock(nextUp.remaining)}
+                </p>
+                <div
+                  className="mt-[12px] h-[2px] w-full"
+                  style={{ background: "rgba(245, 244, 238, 0.22)" }}
+                >
+                  <div
+                    className="h-full transition-[width] duration-200 ease-linear"
+                    style={{
+                      width: `${(nextUp.remaining / nextUp.total) * 100}%`,
+                      background: paper,
+                    }}
+                  />
                 </div>
               </>
             ) : (
               <>
                 <p className="mt-[6px] text-[17px]">Nothing counting down right now</p>
-                <p className="mt-[6px] text-[15px]" style={{ color: "rgba(245, 244, 238, 0.7)" }}>Start a countdown below and it will show here.</p>
+                <p className="mt-[6px] text-[15px]" style={{ color: "rgba(245, 244, 238, 0.7)" }}>
+                  Start a countdown below and it will show here.
+                </p>
               </>
             )}
           </div>
-          <dl className="grid grid-cols-3 gap-[12px] self-end">
-            {[["Running", String(running.length)], ["Stopwatch", fmtWatch(watch.ms)], ["Presets", String(presets.length)]].map(([k, v]) => (
+          <dl className="grid grid-cols-2 gap-[12px] self-end sm:grid-cols-3">
+            {[
+              ["Running", String(running.length)],
+              ["Stopwatch", fmtWatch(watch.ms)],
+              ["Presets", String(presets.length)],
+            ].map(([k, v]) => (
               <div key={k}>
-                <dt className="text-[11px] uppercase tracking-[0.12em]" style={{ color: "rgba(245, 244, 238, 0.65)" }}>{k}</dt>
+                <dt
+                  className="text-[11px] uppercase tracking-[0.12em]"
+                  style={{ color: "rgba(245, 244, 238, 0.65)" }}
+                >
+                  {k}
+                </dt>
                 <dd className="tw-num mt-[6px] text-[17px] font-medium">{v}</dd>
               </div>
             ))}
           </dl>
         </section>
 
-        <div className="mt-[24px] grid gap-[24px] lg:grid-cols-3">
-          <div className="lg:col-span-2">
+        <div className="mt-[24px] grid gap-[24px] md:grid-cols-2 lg:grid-cols-3">
+          <div className="md:col-span-2 lg:col-span-2">
             <Card style={cardStyle}>
               <CardHeader className="p-[16px] pb-[10px]">
                 <CardTitle className="text-[17px] font-semibold">New countdown</CardTitle>
@@ -243,43 +400,92 @@ export default function Screen() {
                 <form onSubmit={addCountdown} noValidate>
                   <div className="grid gap-[12px] sm:grid-cols-[1.6fr_repeat(3,80px)]">
                     <div>
-                      <Label htmlFor="cd-label" className="text-[12px]">Label (optional)</Label>
-                      <Input id="cd-label" value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })}
-                        className="mt-[6px] h-[44px] text-[15px]" style={{ borderRadius: 3, borderColor: line, background: paper }} />
+                      <Label htmlFor="cd-label" className="text-[12px]">
+                        Label (optional)
+                      </Label>
+                      <Input
+                        id="cd-label"
+                        value={form.label}
+                        onChange={(e) => setForm({ ...form, label: e.target.value })}
+                        className="mt-[6px] h-[44px] text-[15px]"
+                        style={{ borderRadius: 3, borderColor: line, background: paper }}
+                      />
                     </div>
-                    {[["h", "Hours"], ["m", "Minutes"], ["s", "Seconds"]].map(([k, l]) => (
+                    {[
+                      ["h", "Hours"],
+                      ["m", "Minutes"],
+                      ["s", "Seconds"],
+                    ].map(([k, l]) => (
                       <div key={k}>
-                        <Label htmlFor={"cd-" + k} className="text-[12px]">{l}</Label>
-                        <Input id={"cd-" + k} type="number" min="0" inputMode="numeric" value={form[k]}
+                        <Label htmlFor={"cd-" + k} className="text-[12px]">
+                          {l}
+                        </Label>
+                        <Input
+                          id={"cd-" + k}
+                          type="number"
+                          min="0"
+                          inputMode="numeric"
+                          value={form[k]}
                           onChange={(e) => setForm({ ...form, [k]: e.target.value })}
-                          className="tw-num mt-[6px] h-[44px] text-[15px]" style={{ borderRadius: 3, borderColor: line, background: paper }} />
+                          className="tw-num mt-[6px] h-[44px] text-[15px]"
+                          style={{ borderRadius: 3, borderColor: line, background: paper }}
+                        />
                       </div>
                     ))}
                   </div>
+                  <p
+                    data-testid="duration-preview"
+                    className="tw-num mt-[10px] text-[13px] font-medium"
+                    style={{ color: previewSeconds > 0 ? ink : muted }}
+                  >
+                    {previewSeconds > 0
+                      ? `Total duration ${fmtClock(previewSeconds * 1000)} is ready to start.`
+                      : "Set hours, minutes or seconds above zero to start a countdown."}
+                  </p>
                   {formError && (
-                    <p className="tw-in mt-[10px] flex items-center gap-[6px] text-[13px] font-medium" style={{ color: accent }}>
-                      <AlertCircle className="h-4 w-4" aria-hidden="true" />{formError}
+                    <p
+                      className="tw-in mt-[10px] flex items-center gap-[6px] text-[13px] font-medium"
+                      style={{ color: accent }}
+                    >
+                      <AlertCircle className="h-4 w-4" aria-hidden="true" />
+                      {formError}
                     </p>
                   )}
-                  {!formError && notice && <p className="tw-in mt-[10px] text-[13px]" style={{ color: muted }}>{notice}</p>}
+                  {!formError && notice && (
+                    <p className="tw-in mt-[10px] text-[13px]" style={{ color: muted }}>
+                      {notice}
+                    </p>
+                  )}
                   <div className="mt-[16px] flex flex-wrap gap-[8px]">
-                    <Button type="submit" className={btn} style={primaryBtn}>
+                    <Button
+                      type="submit"
+                      className={btn}
+                      style={primaryBtn}
+                      disabled={previewSeconds <= 0}
+                    >
                       <Plus className="h-4 w-4" aria-hidden="true" /> Add countdown
                     </Button>
-                    <Button type="button" className={btn} style={quietBtn} onClick={savePreset}>Save as preset</Button>
+                    <Button type="button" className={btn} style={quietBtn} onClick={savePreset}>
+                      Save as preset
+                    </Button>
                   </div>
                 </form>
               </CardContent>
             </Card>
 
             <h2 className="mt-[24px] text-[17px] font-semibold">
-              Your countdowns <span className="tw-num text-[13px] font-normal" style={{ color: muted }}>({timers.length})</span>
+              Your countdowns{" "}
+              <span className="tw-num text-[13px] font-normal" style={{ color: muted }}>
+                ({timers.length})
+              </span>
             </h2>
 
             {timers.length === 0 ? (
               <div className="mt-[12px]" style={cardStyle}>
-                <Empty title="No countdowns yet"
-                  description="Set hours, minutes and seconds above, give it a label like Sencha steep, then add it to the workspace." />
+                <Empty
+                  title="No countdowns yet"
+                  description="Set hours, minutes and seconds above, give it a label like Sencha steep, then add it to the workspace."
+                />
               </div>
             ) : (
               <ul className="mt-[12px] grid gap-[12px] sm:grid-cols-2">
@@ -287,38 +493,94 @@ export default function Screen() {
                   const tint = statusTint[t.status];
                   const pct = t.total ? (t.remaining / t.total) * 100 : 0;
                   return (
-                    <li key={t.id} className="tw-in p-[16px]" style={{ ...cardStyle, borderLeft: `3px solid ${t.status === "running" ? accent : t.status === "done" ? ink : line}` }}>
+                    <li
+                      key={t.id}
+                      className="tw-in p-[16px]"
+                      style={{
+                        ...cardStyle,
+                        borderLeft: `3px solid ${t.status === "running" ? accent : t.status === "done" ? ink : line}`,
+                      }}
+                    >
                       <div className="flex items-start justify-between gap-[8px]">
                         <div className="min-w-0">
                           <p className="truncate text-[15px] font-medium">{nameOf(t, i)}</p>
-                          <p className="tw-num text-[11px]" style={{ color: muted }}>set for {fmtClock(t.total)}</p>
+                          <p className="tw-num text-[11px]" style={{ color: muted }}>
+                            set for {fmtClock(t.total)}
+                          </p>
                         </div>
-                        <Badge className="shrink-0 text-[11px]" style={{ background: tint.bg, color: tint.fg, borderRadius: 50, border: `1px solid ${t.status === "done" ? ink : line}`, padding: "2px 10px" }}>
+                        <Badge
+                          className="shrink-0 text-[11px]"
+                          style={{
+                            background: tint.bg,
+                            color: tint.fg,
+                            borderRadius: 50,
+                            border: `1px solid ${t.status === "done" ? ink : line}`,
+                            padding: "2px 10px",
+                          }}
+                        >
                           {statusWord[t.status]}
                         </Badge>
                       </div>
-                      <p className="tw-num mt-[10px] text-[32px] font-semibold leading-none">{fmtClock(t.remaining)}</p>
+                      <p className="tw-num mt-[10px] text-[32px] font-semibold leading-none">
+                        {fmtClock(t.remaining)}
+                      </p>
                       <div className="mt-[10px] h-[2px] w-full" style={{ background: line }}>
-                        <div className="h-full transition-[width] duration-200 ease-linear" style={{ width: `${pct}%`, background: t.status === "running" ? accent : muted }} />
+                        <div
+                          className="h-full transition-[width] duration-200 ease-linear"
+                          style={{
+                            width: `${pct}%`,
+                            background: t.status === "running" ? accent : muted,
+                          }}
+                        />
                       </div>
                       {confirm === t.id ? (
                         <div className="mt-[12px] flex flex-wrap items-center gap-[8px]">
                           <span className="text-[13px]">Remove this countdown?</span>
-                          <Button className={btn} style={primaryBtn} onClick={() => { setTimers((ts) => ts.filter((x) => x.id !== t.id)); setAlerts((a) => a.filter((x) => x.id !== t.id)); setConfirm(null); }}>Yes, remove</Button>
-                          <Button className={btn} style={quietBtn} onClick={() => setConfirm(null)}>Keep it</Button>
+                          <Button
+                            className={btn}
+                            style={primaryBtn}
+                            onClick={() => {
+                              setTimers((ts) => ts.filter((x) => x.id !== t.id));
+                              setAlerts((a) => a.filter((x) => x.id !== t.id));
+                              setConfirm(null);
+                            }}
+                          >
+                            Yes, remove
+                          </Button>
+                          <Button className={btn} style={quietBtn} onClick={() => setConfirm(null)}>
+                            Keep it
+                          </Button>
                         </div>
                       ) : (
                         <div className="mt-[12px] flex flex-wrap items-center gap-[8px]">
-                          <Button className={btn} style={t.status === "running" ? quietBtn : primaryBtn}
+                          <Button
+                            className={btn}
+                            style={t.status === "running" ? quietBtn : primaryBtn}
                             disabled={t.status === "done"}
-                            onClick={() => setTimer(t.id, (x) => ({ status: x.status === "running" ? "paused" : "running" }))}>
-                            {t.status === "running" ? "Pause" : t.status === "paused" ? "Resume" : "Start"}
+                            onClick={() => toggleTimer(t.id)}
+                          >
+                            {t.status === "running"
+                              ? "Pause"
+                              : t.status === "paused"
+                                ? "Resume"
+                                : "Start"}
                           </Button>
-                          <Button className={btn} style={quietBtn}
-                            onClick={() => { setTimer(t.id, (x) => ({ remaining: x.total, status: "ready" })); setAlerts((a) => a.filter((x) => x.id !== t.id)); }}>
+                          <Button
+                            className={btn}
+                            style={quietBtn}
+                            onClick={() => {
+                              resetTimer(t.id);
+                              setAlerts((a) => a.filter((x) => x.id !== t.id));
+                            }}
+                          >
                             Reset
                           </Button>
-                          <Button className={btn + " ml-auto px-[10px]"} style={quietBtn} aria-label={`Remove ${nameOf(t, i)}`} onClick={() => setConfirm(t.id)}>
+                          <Button
+                            className={btn + " ml-auto px-[10px]"}
+                            style={quietBtn}
+                            aria-label={`Remove ${nameOf(t, i)}`}
+                            onClick={() => setConfirm(t.id)}
+                          >
                             <Trash className="h-4 w-4" aria-hidden="true" />
                           </Button>
                         </div>
@@ -338,18 +600,44 @@ export default function Screen() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-[16px] pt-0">
-                <p className="tw-num text-[32px] font-semibold leading-none">{fmtWatch(watch.ms)}</p>
+                <p className="tw-num text-[32px] font-semibold leading-none">
+                  {fmtWatch(watch.ms)}
+                </p>
                 <div className="mt-[12px] flex flex-wrap gap-[8px]">
-                  <Button className={btn} style={watch.running ? quietBtn : primaryBtn} onClick={() => setWatch((w) => ({ ...w, running: !w.running }))}>
+                  <Button
+                    className={btn}
+                    style={watch.running ? quietBtn : primaryBtn}
+                    onClick={() => watch.toggle()}
+                  >
                     {watch.running ? "Pause" : watch.ms > 0 ? "Resume" : "Start"}
                   </Button>
-                  <Button className={btn} style={watch.running ? primaryBtn : quietBtn} disabled={!watch.running} onClick={lap}>Lap</Button>
-                  <Button className={btn} style={quietBtn} disabled={watch.ms === 0 && laps.length === 0}
-                    onClick={() => { setWatch({ ms: 0, running: false }); setLaps([]); }}>Reset</Button>
+                  <Button
+                    className={btn}
+                    style={watch.running ? primaryBtn : quietBtn}
+                    disabled={!watch.running}
+                    onClick={lap}
+                  >
+                    Lap
+                  </Button>
+                  <Button
+                    className={btn}
+                    style={quietBtn}
+                    disabled={watch.ms === 0 && laps.length === 0}
+                    onClick={() => {
+                      watch.reset();
+                      setLaps([]);
+                    }}
+                  >
+                    Reset
+                  </Button>
                 </div>
-                <div className="my-[16px]"><Separator /></div>
+                <div className="my-[16px]">
+                  <Separator />
+                </div>
                 {laps.length === 0 ? (
-                  <p className="text-[13px]" style={{ color: muted }}>No laps yet. Press Lap while the stopwatch runs and each split lands here.</p>
+                  <p className="text-[13px]" style={{ color: muted }}>
+                    No laps yet. Press Lap while the stopwatch runs and each split lands here.
+                  </p>
                 ) : (
                   <Table className="w-full text-[13px]">
                     <THead>
@@ -364,7 +652,9 @@ export default function Screen() {
                         <TR key={l.n} className="tw-in">
                           <TD className="tw-num">{pad(l.n)}</TD>
                           <TD className="tw-num text-right">{fmtWatch(l.split)}</TD>
-                          <TD className="tw-num text-right" style={{ color: muted }}>{fmtWatch(l.total)}</TD>
+                          <TD className="tw-num text-right" style={{ color: muted }}>
+                            {fmtWatch(l.total)}
+                          </TD>
                         </TR>
                       ))}
                     </TBody>
@@ -377,32 +667,62 @@ export default function Screen() {
               <CardHeader className="p-[16px] pb-[10px]">
                 <CardTitle className="text-[17px] font-semibold">Presets</CardTitle>
                 <CardDescription className="text-[13px]" style={{ color: muted }}>
-                  Saved in this browser only. Clearing site data removes them, and they will not appear on another device.
+                  Saved in this browser only. Clearing site data removes them, and they will not
+                  appear on another device.
                 </CardDescription>
               </CardHeader>
               <CardContent className="p-[16px] pt-0">
                 {presets.length === 0 ? (
-                  <Empty title="No presets saved"
-                    description="Set a duration, then choose Save as preset to keep it here for next time." />
+                  <Empty
+                    title="No presets saved"
+                    description="Set a duration, then choose Save as preset to keep it here for next time."
+                  />
                 ) : (
                   <ul>
                     {presets.slice(0, 6).map((p, i) => (
-                      <li key={p.id} className="tw-in flex items-center gap-[8px] py-[10px]"
-                        style={{ borderTop: i === 0 ? "none" : `1px solid ${line}` }}>
+                      <li
+                        key={p.id}
+                        className="tw-in flex items-center gap-[8px] py-[10px]"
+                        style={{ borderTop: i === 0 ? "none" : `1px solid ${line}` }}
+                      >
                         {confirm === p.id ? (
                           <>
                             <span className="flex-1 text-[13px]">Delete {p.name}?</span>
-                            <Button className={btn} style={primaryBtn} onClick={() => { setPresets((ps) => ps.filter((x) => x.id !== p.id)); setConfirm(null); }}>Delete</Button>
-                            <Button className={btn} style={quietBtn} onClick={() => setConfirm(null)}>Keep</Button>
+                            <Button
+                              className={btn}
+                              style={primaryBtn}
+                              onClick={() => {
+                                setPresets((ps) => ps.filter((x) => x.id !== p.id));
+                                setConfirm(null);
+                              }}
+                            >
+                              Delete
+                            </Button>
+                            <Button
+                              className={btn}
+                              style={quietBtn}
+                              onClick={() => setConfirm(null)}
+                            >
+                              Keep
+                            </Button>
                           </>
                         ) : (
                           <>
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-[15px]">{p.name}</p>
-                              <p className="tw-num text-[11px]" style={{ color: muted }}>{fmtClock(p.seconds * 1000)}</p>
+                              <p className="tw-num text-[11px]" style={{ color: muted }}>
+                                {fmtClock(p.seconds * 1000)}
+                              </p>
                             </div>
-                            <Button className={btn} style={quietBtn} onClick={() => usePreset(p)}>Use</Button>
-                            <Button className={btn + " px-[10px]"} style={quietBtn} aria-label={`Delete preset ${p.name}`} onClick={() => setConfirm(p.id)}>
+                            <Button className={btn} style={quietBtn} onClick={() => applyPreset(p)}>
+                              Use
+                            </Button>
+                            <Button
+                              className={btn + " px-[10px]"}
+                              style={quietBtn}
+                              aria-label={`Delete preset ${p.name}`}
+                              onClick={() => setConfirm(p.id)}
+                            >
                               <Trash className="h-4 w-4" aria-hidden="true" />
                             </Button>
                           </>
@@ -411,7 +731,9 @@ export default function Screen() {
                     ))}
                   </ul>
                 )}
-                <p className="mt-[12px] text-[11px]" style={{ color: muted }}>Last saved to this browser at 09:41 today.</p>
+                <p className="mt-[12px] text-[11px]" style={{ color: muted }}>
+                  Last saved to this browser at 09:41 today.
+                </p>
               </CardContent>
             </Card>
           </div>

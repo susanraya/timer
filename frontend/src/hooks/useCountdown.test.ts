@@ -1,0 +1,130 @@
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useCountdown, type CountdownTimer } from "./useCountdown";
+
+const makeTimer = (overrides: Partial<CountdownTimer> = {}): CountdownTimer => ({
+  id: "c1",
+  label: "Sencha steep",
+  total: 5000,
+  remaining: 5000,
+  status: "ready",
+  ...overrides,
+});
+
+describe("useCountdown", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("[AC-008] decreases the remaining time toward zero, once started, once per second", () => {
+    const { result } = renderHook(() => useCountdown([makeTimer()]));
+
+    act(() => result.current.start("c1"));
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(result.current.timers[0].status).toBe("running");
+    expect(result.current.timers[0].remaining).toBeLessThan(5000);
+    expect(Math.round(result.current.timers[0].remaining / 1000)).toBe(4);
+  });
+
+  it("[AC-009] holds the remaining time at its current value once paused", () => {
+    const { result } = renderHook(() => useCountdown([makeTimer()]));
+
+    act(() => result.current.start("c1"));
+    act(() => vi.advanceTimersByTime(2000));
+    const heldAt = result.current.timers[0].remaining;
+
+    act(() => result.current.pause("c1"));
+    act(() => vi.advanceTimersByTime(3000));
+
+    expect(result.current.timers[0].status).toBe("paused");
+    expect(result.current.timers[0].remaining).toBe(heldAt);
+  });
+
+  it("[AC-010] continues decreasing from where it was paused, once resumed", () => {
+    const { result } = renderHook(() => useCountdown([makeTimer()]));
+
+    act(() => result.current.start("c1"));
+    act(() => vi.advanceTimersByTime(2000));
+    act(() => result.current.pause("c1"));
+    const heldAt = result.current.timers[0].remaining;
+
+    act(() => result.current.resume("c1"));
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(result.current.timers[0].status).toBe("running");
+    expect(result.current.timers[0].remaining).toBeLessThan(heldAt);
+  });
+
+  it("[AC-011] returns a running countdown to its configured duration and stops it, once reset", () => {
+    const { result } = renderHook(() => useCountdown([makeTimer()]));
+
+    act(() => result.current.start("c1"));
+    act(() => vi.advanceTimersByTime(2000));
+
+    act(() => result.current.reset("c1"));
+
+    expect(result.current.timers[0].remaining).toBe(5000);
+    expect(result.current.timers[0].status).toBe("ready");
+  });
+
+  it("[AC-011] returns a paused countdown to its configured duration and stops it, once reset", () => {
+    const { result } = renderHook(() => useCountdown([makeTimer()]));
+
+    act(() => result.current.start("c1"));
+    act(() => vi.advanceTimersByTime(2000));
+    act(() => result.current.pause("c1"));
+
+    act(() => result.current.reset("c1"));
+
+    expect(result.current.timers[0].remaining).toBe(5000);
+    expect(result.current.timers[0].status).toBe("ready");
+  });
+
+  it("[NFR-003] keeps several running countdowns independent: pausing one does not affect another", () => {
+    const { result } = renderHook(() =>
+      useCountdown([
+        makeTimer({ id: "c1" }),
+        makeTimer({ id: "c2", total: 8000, remaining: 8000 }),
+      ]),
+    );
+
+    act(() => {
+      result.current.start("c1");
+      result.current.start("c2");
+    });
+    act(() => vi.advanceTimersByTime(2000));
+
+    act(() => result.current.pause("c1"));
+    const c1HeldAt = result.current.timers.find((t) => t.id === "c1")!.remaining;
+
+    act(() => vi.advanceTimersByTime(2000));
+
+    const c1 = result.current.timers.find((t) => t.id === "c1")!;
+    const c2 = result.current.timers.find((t) => t.id === "c2")!;
+    expect(c1.status).toBe("paused");
+    expect(c1.remaining).toBe(c1HeldAt);
+    expect(c2.status).toBe("running");
+    expect(c2.remaining).toBeLessThan(8000 - 2000);
+  });
+
+  it("[AC-008] calls onFinish once a running countdown reaches zero, and marks it done", () => {
+    const onFinish = vi.fn();
+    const { result } = renderHook(() =>
+      useCountdown([makeTimer({ total: 1000, remaining: 1000 })], { onFinish }),
+    );
+
+    act(() => result.current.start("c1"));
+    act(() => vi.advanceTimersByTime(1200));
+
+    expect(result.current.timers[0].status).toBe("done");
+    expect(result.current.timers[0].remaining).toBe(0);
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(onFinish).toHaveBeenCalledWith(expect.objectContaining({ id: "c1", status: "done" }));
+  });
+});
