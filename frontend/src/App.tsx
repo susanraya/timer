@@ -32,8 +32,9 @@ export default function App() {
       </aside>
       <main className="flex-1 overflow-auto">
         <Routes>
+          <Route path="/" element={<TimerWorkspace />} />
           <Route path="/timer-workspace" element={<TimerWorkspace />} />
-          <Route path="*" element={<Navigate to="/timer-workspace" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
     </div>
