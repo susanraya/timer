@@ -24,8 +24,13 @@ _DEFAULT_DIST = Path(__file__).resolve().parent.parent.parent.parent / "frontend
 # redirect to any sign-in, account, or billing page -- there is none in this app.
 _FALLBACK_HTML = (
     "<!doctype html>"
-    "<html><head><title>timer</title></head>"
-    '<body><div id="root"></div></body></html>'
+    "<html><head><title>timer</title>"
+    '<meta name="viewport" content="width=device-width, initial-scale=1.0" />'
+    '<link rel="stylesheet" href="/static/fallback.css" />'
+    "</head>"
+    '<body><div id="root"></div>'
+    '<script type="module" src="/static/fallback.js"></script>'
+    "</body></html>"
 )
 
 

@@ -200,7 +200,7 @@ export default function Screen() {
     setNotice("Preset saved in this browser.");
   };
 
-  const usePreset = (p) => {
+  const applyPreset = (p) => {
     setForm({
       label: p.name,
       h: String(Math.floor(p.seconds / 3600)),
@@ -714,7 +714,7 @@ export default function Screen() {
                                 {fmtClock(p.seconds * 1000)}
                               </p>
                             </div>
-                            <Button className={btn} style={quietBtn} onClick={() => usePreset(p)}>
+                            <Button className={btn} style={quietBtn} onClick={() => applyPreset(p)}>
                               Use
                             </Button>
                             <Button
