@@ -3,6 +3,15 @@
 > Maintained by QuorQ AI SDLC. Text between `sdlc:auto` markers is regenerated; anything outside them is yours and is kept.
 
 <!-- sdlc:auto:start releases -->
+## cd58a1e8be53 — 2026-12-10
+
+**Commit:** `cd58a1e`
+
+**Delivered:**
+- US-008: Receive a browser notification on completion
+- US-013: Save and reuse timer presets
+- US-014: Remember last-used settings in this browser
+
 ## 89fd1ea38cf0 — 2026-12-10
 
 **Commit:** `89fd1ea`
