@@ -13,6 +13,7 @@ import {
   listPresets,
   savePreset as savePresetToStorage,
 } from "@/lib/timerPresets";
+import { loadLastUsedSettings, saveLastUsedSettings } from "@/lib/localSettings";
 
 const {
   Button,
@@ -175,7 +176,15 @@ export default function Screen() {
   // AC-031, AC-033, NFR-005: presets are read from, and written straight
   // back to, this browser's own storage -- never sent anywhere else.
   const [presets, setPresets] = React.useState(() => listPresets());
-  const [form, setForm] = React.useState({ label: "", h: "0", m: "10", s: "0" });
+  // AC-034, AC-035, AC-036, NFR-005, NFR-006: the duration entry starts from
+  // whatever was last used in this browser, if anything was saved here, and
+  // otherwise falls back to the same default a first-time visitor sees.
+  const [form, setForm] = React.useState(
+    () => loadLastUsedSettings() ?? { label: "", h: "0", m: "10", s: "0" },
+  );
+  React.useEffect(() => {
+    saveLastUsedSettings(form);
+  }, [form]);
   const [formError, setFormError] = React.useState("");
   const [notice, setNotice] = React.useState("");
   const [confirm, setConfirm] = React.useState(null);

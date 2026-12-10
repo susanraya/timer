@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Screen from "./TimerWorkspace";
 import { listPresets, savePreset } from "@/lib/timerPresets";
+import { loadLastUsedSettings } from "@/lib/localSettings";
 
 // jsdom does not run a real layout/paint engine, so these tests check the
 // responsive contract the markup makes: the Tailwind breakpoint classes that
@@ -1043,5 +1044,63 @@ describe("TimerWorkspace preset controls", () => {
 
     expect(within(card).getByText("Dough proof")).toBeInTheDocument();
     expect(listPresets()).toHaveLength(1);
+  });
+});
+
+describe("TimerWorkspace last-used settings", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("[AC-034] restores the last-used duration entry from this browser on return", () => {
+    const first = render(<Screen />);
+    fireEvent.change(screen.getByLabelText("Label (optional)"), {
+      target: { value: "Dough proof" },
+    });
+    fireEvent.change(screen.getByLabelText("Hours"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "30" } });
+    fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: "0" } });
+
+    expect(loadLastUsedSettings()).toEqual({ label: "Dough proof", h: "1", m: "30", s: "0" });
+    first.unmount();
+
+    // Simulate returning to the app in the same browser: a fresh mount
+    // picks the saved entry back up instead of the first-time default.
+    render(<Screen />);
+
+    expect(screen.getByLabelText("Label (optional)")).toHaveValue("Dough proof");
+    expect(screen.getByLabelText("Hours")).toHaveValue(1);
+    expect(screen.getByLabelText("Minutes")).toHaveValue(30);
+    expect(screen.getByLabelText("Seconds")).toHaveValue(0);
+  });
+
+  it("[AC-035] starts from the first-time default when this browser's storage holds nothing, as on a different browser or device", () => {
+    render(<Screen />);
+
+    // Nothing was ever saved here, so it behaves exactly like a different
+    // browser or device would: the plain first-time default, not another
+    // browser's entry.
+    expect(screen.getByLabelText("Label (optional)")).toHaveValue("");
+    expect(screen.getByLabelText("Hours")).toHaveValue(0);
+    expect(screen.getByLabelText("Minutes")).toHaveValue(10);
+    expect(screen.getByLabelText("Seconds")).toHaveValue(0);
+  });
+
+  it("[AC-036] loses the last-used duration entry once this browser's storage is cleared", () => {
+    const first = render(<Screen />);
+    fireEvent.change(screen.getByLabelText("Label (optional)"), {
+      target: { value: "Pomodoro focus" },
+    });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "25" } });
+
+    expect(loadLastUsedSettings()).not.toBeNull();
+
+    window.localStorage.clear();
+    first.unmount();
+
+    render(<Screen />);
+
+    expect(screen.getByLabelText("Label (optional)")).toHaveValue("");
+    expect(screen.getByLabelText("Minutes")).toHaveValue(10);
   });
 });
