@@ -636,6 +636,72 @@ describe("TimerWorkspace stopwatch controls", () => {
   });
 });
 
+describe("TimerWorkspace stopwatch laps", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const stopwatchCard = () =>
+    screen.getByRole("heading", { name: "Stopwatch" }).closest("div")!.parentElement as HTMLElement;
+
+  it("[AC-027] adds a recorded lap to the lap list while the stopwatch keeps running", () => {
+    render(<Screen />);
+    const card = stopwatchCard();
+    fireEvent.click(within(card).getByRole("button", { name: "Reset" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+
+    act(() => vi.advanceTimersByTime(1000));
+    fireEvent.click(within(card).getByRole("button", { name: "Lap" }));
+
+    expect(within(card).getAllByRole("row")).toHaveLength(2); // header row + 1 lap row
+    expect(within(card).getByRole("button", { name: "Pause" })).toBeInTheDocument();
+  });
+
+  it("[AC-028] shows several recorded laps in the order they were recorded", () => {
+    render(<Screen />);
+    const card = stopwatchCard();
+    fireEvent.click(within(card).getByRole("button", { name: "Reset" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+
+    act(() => vi.advanceTimersByTime(1000));
+    fireEvent.click(within(card).getByRole("button", { name: "Lap" }));
+    act(() => vi.advanceTimersByTime(1000));
+    fireEvent.click(within(card).getByRole("button", { name: "Lap" }));
+    act(() => vi.advanceTimersByTime(1000));
+    fireEvent.click(within(card).getByRole("button", { name: "Lap" }));
+
+    const rows = within(card).getAllByRole("row").slice(1); // drop the header row
+    expect(rows).toHaveLength(3);
+    expect(within(rows[0]).getByText("01")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("02")).toBeInTheDocument();
+    expect(within(rows[2]).getByText("03")).toBeInTheDocument();
+  });
+
+  it("[AC-029] clears the elapsed time and the recorded laps once the stopwatch is reset", () => {
+    render(<Screen />);
+    const card = stopwatchCard();
+    fireEvent.click(within(card).getByRole("button", { name: "Reset" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Start" }));
+
+    act(() => vi.advanceTimersByTime(1000));
+    fireEvent.click(within(card).getByRole("button", { name: "Lap" }));
+
+    fireEvent.click(within(card).getByRole("button", { name: "Pause" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Reset" }));
+
+    expect(
+      within(card).getByText(
+        "No laps yet. Press Lap while the stopwatch runs and each split lands here.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(card).getByText(/^\d\d:\d\d\.\d\d$/).textContent).toBe("00:00.00");
+  });
+});
+
 describe("TimerWorkspace completion alert", () => {
   beforeEach(() => {
     vi.useFakeTimers();

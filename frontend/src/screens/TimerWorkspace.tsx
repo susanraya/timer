@@ -61,10 +61,11 @@ const INITIAL_PRESETS = [
   { id: "p5", name: "Sencha steep", seconds: 80 },
 ];
 
+// AC-028: seeded in the order they were recorded (lap 1 first).
 const INITIAL_LAPS = [
-  { n: 3, split: 68400, total: 212900 },
-  { n: 2, split: 71200, total: 144500 },
   { n: 1, split: 73300, total: 73300 },
+  { n: 2, split: 71200, total: 144500 },
+  { n: 3, split: 68400, total: 212900 },
 ];
 
 const pad = (n, w = 2) => String(Math.floor(n)).padStart(w, "0");
@@ -160,8 +161,7 @@ export default function Screen() {
     activeSounds.current = [];
     alertingTimers.forEach((t) => acknowledgeTimer(t.id));
   };
-  const watch = useStopwatch(212900);
-  const [laps, setLaps] = React.useState(INITIAL_LAPS);
+  const watch = useStopwatch(212900, 100, INITIAL_LAPS);
   const [presets, setPresets] = React.useState(INITIAL_PRESETS);
   const [form, setForm] = React.useState({ label: "", h: "0", m: "10", s: "0" });
   const [formError, setFormError] = React.useState("");
@@ -279,12 +279,6 @@ export default function Screen() {
     setFormError("");
     setNotice(`${p.name} is set up and ready to start.`);
   };
-
-  const lap = () =>
-    setLaps((l) => [
-      { n: l.length + 1, split: watch.ms - (l[0] ? l[0].total : 0), total: watch.ms },
-      ...l,
-    ]);
 
   const btn =
     "tw-f inline-flex items-center justify-center gap-[6px] min-h-[44px] px-[12px] text-[13px] font-medium transition-colors duration-200";
@@ -672,18 +666,15 @@ export default function Screen() {
                     className={btn}
                     style={watch.running ? primaryBtn : quietBtn}
                     disabled={!watch.running}
-                    onClick={lap}
+                    onClick={() => watch.lap()}
                   >
                     Lap
                   </Button>
                   <Button
                     className={btn}
                     style={quietBtn}
-                    disabled={watch.ms === 0 && laps.length === 0}
-                    onClick={() => {
-                      watch.reset();
-                      setLaps([]);
-                    }}
+                    disabled={watch.ms === 0 && watch.laps.length === 0}
+                    onClick={() => watch.reset()}
                   >
                     Reset
                   </Button>
@@ -691,7 +682,7 @@ export default function Screen() {
                 <div className="my-[16px]">
                   <Separator />
                 </div>
-                {laps.length === 0 ? (
+                {watch.laps.length === 0 ? (
                   <p className="text-[13px]" style={{ color: muted }}>
                     No laps yet. Press Lap while the stopwatch runs and each split lands here.
                   </p>
@@ -705,7 +696,7 @@ export default function Screen() {
                       </TR>
                     </THead>
                     <TBody>
-                      {laps.slice(0, 6).map((l) => (
+                      {watch.laps.map((l) => (
                         <TR key={l.n} className="tw-in">
                           <TD className="tw-num">{pad(l.n)}</TD>
                           <TD className="tw-num text-right">{fmtWatch(l.split)}</TD>
